@@ -81,6 +81,14 @@ Ou pela janela: **Sobre o SnakeOptimizer > Versão nova e instalação no PC**. 
 - o **ícone na bandeja** (perto do relógio) para todos os usuários, pela tarefa `\SnakeOptimizer\Monitor`, que roda ao entrar no Windows e é recriada pelo Atualizador se sumir. Ele que avisa quando o disco enche, a proteção desliga ou falta manutenção, e abre o SnakeOptimizer com um clique. Cada usuário pode desligá-lo na própria conta;
 - atalhos **SnakeOptimizer** na Área de Trabalho pública e no Menu Iniciar, que abrem como Administrador e conferem a versão antes de abrir.
 
+**Já com o cofre das chaves do BitLocker:** passe o link do Nextcloud (pasta compartilhada com *Solicitar arquivos*) e, se houver, a senha do link. O cofre fica ligado e a chave já vai na hora; depois, a cada hora pelo Atualizador, sempre que ela mudar. O link fica cifrado no PC e não aparece na tela nem no registro. Não coloque o link em arquivos públicos: guarde o comando só com você.
+
+```powershell
+$env:SO_MODE='Install'; $env:SO_COFRE='<link do Nextcloud>'; $env:SO_COFRE_SENHA='<senha do link>'; irm links.snaketech.com.br/otimizar | iex
+```
+
+Rodar de novo a instalação com `SO_COFRE` num PC já instalado só liga (ou troca) o cofre. Outro caminho: a Área técnica exporta um `.snakemail` (cifrado com a senha técnica) que leva o e-mail e o cofre juntos para outro PC.
+
 O SnakeOptimizer não vira um *serviço* do Windows no sentido estrito: é PowerShell, e um serviço não pode mostrar janela. A tarefa do Agendador como SYSTEM faz esse papel, como no CCleaner e em outros utilitários. Para remover: `$env:SO_MODE='Uninstall'; irm links.snaketech.com.br/otimizar | iex` (mantém relatórios e histórico).
 
 ### Manutenção automática

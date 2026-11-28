@@ -1128,6 +1128,8 @@ function Invoke-SnakeOptimizerTechnicianArea {
                         $path = Join-Path $folder "SnakeOptimizer-email.snakemail"
                         Export-SnakeOptimizerEmailConfig -Config $config -Password $password -Path $path
                         Write-SnakeOptimizerStatus -Type Success -Message "Configuração exportada em $path. Ela só abre com a senha técnica; mesmo assim, não deixe o arquivo no PC do cliente."
+                        if ((Get-SnakeOptimizerBitLockerVaultConfig).Url) { Write-SnakeOptimizerStatus -Type Info -Message "O cofre das chaves do BitLocker foi junto: ao importar em outro PC, ele já fica configurado." }
+                        else { Write-SnakeOptimizerStatus -Type Info -Message "O cofre das chaves do BitLocker não foi junto (não está configurado neste PC). Configure na opção 9 e exporte de novo para levar." }
                     }
                     "7" {
                         # A janela "Abrir" começa onde já houver um .snakemail (Área de Trabalho ou Downloads); senão, na

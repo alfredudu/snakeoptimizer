@@ -492,6 +492,32 @@ function Invoke-SnakeOptimizerBitLockerAutoVault {
 }
 
 
+function Set-SnakeOptimizerBitLockerVaultLink {
+    <#
+    Liga o cofre com um link (e a senha do link, se houver) vindo de fora da área técnica: a instalação com -Cofre.
+    Confere se é um link de compartilhamento do Nextcloud antes de gravar. Devolve Ok e Problem.
+    #>
+    param (
+        [AllowEmptyString()][string]$Url,
+        [AllowEmptyString()][string]$Password
+    )
+
+    $text = ([string]$Url).Trim()
+    if (-not (ConvertFrom-SnakeOptimizerNextcloudShareUrl -Url $text)) {
+        return [PSCustomObject]@{ Ok = $false; Problem = "o link do cofre não é um link de compartilhamento do Nextcloud (https://servidor/s/codigo)" }
+    }
+
+    $config = Get-SnakeOptimizerBitLockerVaultConfig
+    if ($config.Url -ne $text) { $config.Fingerprint = "" }
+    $config.Url = $text
+    $config.Password = [string]$Password
+    $config.Enabled = $true
+    Save-SnakeOptimizerBitLockerVaultConfig -Config $config
+
+    return [PSCustomObject]@{ Ok = $true; Problem = "" }
+}
+
+
 function Start-SnakeOptimizerBitLockerAutoVault {
     <#
     A coleta silenciosa num PowerShell escondido à parte (a janela não espera o BitLocker nem o Nextcloud). Só sai do

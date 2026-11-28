@@ -1,5 +1,10 @@
 # Histórico de mudanças do SnakeOptimizer
 
+## 1.9.24 — 28/11/2026
+
+- **Cofre do BitLocker já na instalação:** `SO_COFRE` (o link do Nextcloud) e `SO_COFRE_SENHA` (a senha do link, se houver) junto com `SO_MODE='Install'` ligam o cofre e mandam a chave na hora, sem abrir a Área técnica. O link é conferido, fica cifrado no PC e não aparece na tela nem no `atualizador.log`. Num PC já instalado, rodar a instalação de novo só liga ou troca o cofre.
+- **Exportar o .snakemail** (Área técnica > 6) agora avisa se o cofre foi junto ou não.
+
 ## 1.9.23 — 28/11/2026
 
 - **Chave do BitLocker sem cofre configurado:** a tela agora avisa que o cofre (Nextcloud) não está configurado ou está desligado neste PC, e por isso a chave não vai sozinha, e diz onde configurar. A busca por "cofre", "nextcloud" ou "bitlocker" passa a achar a Área técnica.

@@ -56,6 +56,14 @@
 
 .PARAMETER Sha256
     Hash SHA-256 esperado do .zip. Se informado e nao bater, nada e executado.
+
+.PARAMETER Cofre
+    So no modo Install: o link de compartilhamento do Nextcloud (pasta com "Solicitar arquivos") para o cofre das chaves
+    do BitLocker. Liga o cofre ja na instalacao e manda a chave na hora. O link fica cifrado no PC e nao aparece na tela
+    nem no log. Ex.: $env:SO_MODE='Install'; $env:SO_COFRE='<link>'; $env:SO_COFRE_SENHA='<senha do link>'; irm <url> | iex
+
+.PARAMETER CofreSenha
+    So com -Cofre: a senha do link do Nextcloud, se ele tiver uma.
 #>
 [CmdletBinding()]
 param (
@@ -80,7 +88,11 @@ param (
 
     [switch]$NoUpdate,
 
-    [switch]$ListActions
+    [switch]$ListActions,
+
+    [string]$Cofre = $env:SO_COFRE,
+
+    [string]$CofreSenha = $env:SO_COFRE_SENHA
 )
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -544,36 +556,50 @@ function Invoke-BitLockerVault {
     # Chave do BitLocker no cofre (Nextcloud), a cada rodada do Atualizador: so com o cofre ligado na area tecnica e so
     # quando a chave e nova ou mudou. Roda num PowerShell a parte (com limite de 3 minutos). Devolve o texto para o log, ou
     # "" quando nao havia nada a fazer.
-    param ([string]$AppDir)
+    # -Url/-Password (a instalacao com -Cofre): antes, liga o cofre com esse link. O link vai ao PowerShell a parte por
+    # variavel de ambiente, nunca na linha de comando (que qualquer programa do PC enxerga), e nao aparece na tela nem no log.
+    param ([string]$AppDir, [string]$Url = "", [string]$Password = "")
 
     $moduleRoot = Join-Path $AppDir "modules"
     if (-not (Test-Path -LiteralPath (Join-Path $moduleRoot "BitLocker.psm1"))) { return "" }
-    if (-not (Test-Path -LiteralPath (Join-Path (Split-Path $AppDir -Parent) "cofre.json"))) { return "" }
+    if (-not $Url -and -not (Test-Path -LiteralPath (Join-Path (Split-Path $AppDir -Parent) "cofre.json"))) { return "" }
 
     $out = Join-Path $env:TEMP "SnakeOptimizer-cofre-$PID.json"
     $root = $moduleRoot.Replace("'", "''")
     $file = $out.Replace("'", "''")
+    $write = "[IO.File]::WriteAllText('$file', ([PSCustomObject]@{ Kind = [string]`$r.Kind; Detail = [string]`$r.Detail } | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding `$false))"
     $script = "`$ErrorActionPreference = 'SilentlyContinue'; `$m = Import-PowerShellDataFile -LiteralPath (Join-Path '$root' 'Modules.psd1'); " +
         "foreach (`$n in `$m.Common) { Import-Module -Name (Join-Path '$root' (`$n + '.psm1')) -Force -DisableNameChecking -Global }; " +
         "if (-not (Get-Command Invoke-SnakeOptimizerBitLockerAutoVault -ErrorAction SilentlyContinue)) { exit 0 }; " +
-        "`$r = Invoke-SnakeOptimizerBitLockerAutoVault; " +
-        "[IO.File]::WriteAllText('$file', ([PSCustomObject]@{ Kind = [string]`$r.Kind; Detail = [string]`$r.Detail } | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding `$false))"
+        "if (`$env:SO_COFRE_URL) { `$c = Set-SnakeOptimizerBitLockerVaultLink -Url `$env:SO_COFRE_URL -Password `$env:SO_COFRE_PWD; " +
+        "if (-not `$c.Ok) { `$r = [PSCustomObject]@{ Kind = 'Invalid'; Detail = `$c.Problem }; $write; exit 0 } }; " +
+        "`$r = Invoke-SnakeOptimizerBitLockerAutoVault; $write"
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
 
     try {
+        [Environment]::SetEnvironmentVariable("SO_COFRE_URL", $Url, "Process")
+        [Environment]::SetEnvironmentVariable("SO_COFRE_PWD", $Password, "Process")
         $p = Start-Process -FilePath (Get-WindowsPowerShellPath) -WindowStyle Hidden -PassThru `
             -ArgumentList @("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $encoded)
+        [Environment]::SetEnvironmentVariable("SO_COFRE_URL", $null, "Process")
+        [Environment]::SetEnvironmentVariable("SO_COFRE_PWD", $null, "Process")
         if (-not $p.WaitForExit(180000)) { try { $p.Kill() } catch { }; return "Cofre do BitLocker: demorou demais, tenta na proxima." }
-        if (-not (Test-Path -LiteralPath $out)) { return "" }
+        if (-not (Test-Path -LiteralPath $out)) { return $(if ($Url) { "Cofre do BitLocker: nao foi possivel configurar (versao sem cofre?)." } else { "" }) }
         $r = [IO.File]::ReadAllText($out, [Text.Encoding]::UTF8) | ConvertFrom-Json
+        $prefix = $(if ($Url) { "Cofre do BitLocker configurado. " } else { "" })
         switch ($r.Kind) {
-            "Ok" { return "Chave do BitLocker guardada no cofre (nova ou mudou)." }
-            "Failed" { return "Chave do BitLocker: $($r.Detail)." }
-            default { return "" }
+            "Invalid" { return "Cofre do BitLocker NAO configurado: $($r.Detail)." }
+            "Ok" { return "$($prefix)Chave do BitLocker guardada no cofre (nova ou mudou)." }
+            "Failed" { return "$($prefix)Chave do BitLocker: $($r.Detail)." }
+            default { return $(if ($Url) { "$($prefix)Nada enviado agora: $($r.Detail)." } else { "" }) }
         }
     }
     catch { return "Cofre do BitLocker: $($_.Exception.Message)" }
-    finally { Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue }
+    finally {
+        [Environment]::SetEnvironmentVariable("SO_COFRE_URL", $null, "Process")
+        [Environment]::SetEnvironmentVariable("SO_COFRE_PWD", $null, "Process")
+        Remove-Item -LiteralPath $out -Force -ErrorAction SilentlyContinue
+    }
 }
 
 function Get-ShortcutPaths {
@@ -632,9 +658,17 @@ function Install-Machine {
     $trayNow = Start-AgentInUserSession -Root $Root
     Write-UpdateLog $Root "Instalado (Atualizador e icone da bandeja ligados)."
 
+    # -Cofre: liga o cofre do BitLocker ja na instalacao (o link nunca aparece na tela nem no log).
+    $vaultText = ""
+    if (-not [string]::IsNullOrWhiteSpace($Cofre)) {
+        $vaultText = Invoke-BitLockerVault -AppDir $installedApp -Url $Cofre.Trim() -Password ([string]$CofreSenha)
+        if ($vaultText) { Write-UpdateLog $Root $vaultText }
+    }
+
     Write-Step "Instalado em $Root" Green
     Write-Step "Atualizador: tarefa $TaskPath$UpdaterTask (SYSTEM), ao ligar o PC e a cada hora." Green
     foreach ($l in $links) { Write-Step "Atalho: $l" Green }
+    if ($vaultText) { Write-Step $vaultText $(if ($vaultText -match 'NAO configurado|nao foi possivel|demorou|Chave do BitLocker: ') { "Yellow" } else { "Green" }) }
     Write-Step "Icone na bandeja: abre com o Windows para todos os usuarios$(if ($trayNow) { '; ja aberto agora' } else { '; aparece no proximo logon' })." Green
     Write-Step "Se o icone estiver escondido: clique na setinha ^ perto do relogio e arraste-o para a barra." Gray
     Write-Step "Para a manutencao diaria/semanal: abra o SnakeOptimizer > Manutencao > Manutencao automatica."
@@ -795,5 +829,5 @@ catch {
     $global:LASTEXITCODE = 1
 }
 finally {
-    Remove-Item Env:SO_ACTION, Env:SO_MODE, Env:SO_PAGE, Env:SO_SOURCE, Env:SO_SHA256, Env:SO_TASK -ErrorAction SilentlyContinue
+    Remove-Item Env:SO_ACTION, Env:SO_MODE, Env:SO_PAGE, Env:SO_SOURCE, Env:SO_SHA256, Env:SO_TASK, Env:SO_COFRE, Env:SO_COFRE_SENHA -ErrorAction SilentlyContinue
 }
