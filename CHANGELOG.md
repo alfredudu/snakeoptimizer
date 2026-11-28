@@ -1,5 +1,9 @@
 # Histórico de mudanças do SnakeOptimizer
 
+## 1.9.23 — 28/11/2026
+
+- **Chave do BitLocker sem cofre configurado:** a tela agora avisa que o cofre (Nextcloud) não está configurado ou está desligado neste PC, e por isso a chave não vai sozinha, e diz onde configurar. A busca por "cofre", "nextcloud" ou "bitlocker" passa a achar a Área técnica.
+
 ## 1.9.22 — 28/11/2026
 
 - **Janela à prova de driver de vídeo com defeito:** quando o driver da placa de vídeo cai enquanto a janela é desenhada (o erro UCEERR_RENDERTHREADFAILURE, comum em PCs com telas azuis do driver de vídeo), o SnakeOptimizer avisa que a culpa é do driver, e não do botão clicado, e reabre desenhando a janela pelo processador. Neste PC fica assim daí em diante; para voltar a usar a placa, apague `%LOCALAPPDATA%\SnakeOptimizer\janela-sem-placa-de-video.txt`.

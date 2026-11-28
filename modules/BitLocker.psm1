@@ -406,6 +406,8 @@ function Show-SnakeOptimizerBitLockerKeys {
     }
     else {
         Write-SnakeOptimizerStatus -Type Info -Notice -Message "Guarde a chave fora deste PC: se o BitLocker pedir a chave, o PC não abre e uma cópia guardada nele não ajuda."
+        $why = $(if ($vault.Url) { "está desligado" } else { "não está configurado" })
+        Write-SnakeOptimizerStatus -Type Warning -Message "O cofre (Nextcloud) $why neste PC, então a chave não vai sozinha para lá. Para configurar: busque por ""cofre"" ou ""técnico"" na busca do SnakeOptimizer, abra a Área técnica e use a opção 9 (Cofre das chaves do BitLocker)."
     }
 
     $options = @()

@@ -459,8 +459,8 @@ function Get-SnakeOptimizerNavigation {
             -Description "Um ícone perto do relógio que avisa quando o disco enche, a proteção desliga ou falta manutenção" -Command "Set-SnakeOptimizerMonitor"),
         # Fora da página: só a busca ("técnico", "smtp") chega aqui, e a tela pede a senha técnica.
         (New-SnakeOptimizerNavItem -Id "app.technician" -Label "Área técnica" -Group "Versão e dados" -Admin -Unlisted `
-            -Keywords "técnico tecnico smtp e-mail email resumo por e-mail notificação" `
-            -Description "Só para o técnico, com senha: e-mail com o resumo das manutenções" -Command "Invoke-SnakeOptimizerTechnicianArea")
+            -Keywords "técnico tecnico smtp e-mail email resumo por e-mail notificação cofre nextcloud bitlocker chave" `
+            -Description "Só para o técnico, com senha: e-mail com o resumo das manutenções e o cofre das chaves do BitLocker" -Command "Invoke-SnakeOptimizerTechnicianArea")
     )
 
     # A barra lateral em quatro grupos, pelo que a pessoa quer fazer: cuidar do PC no dia a dia, consertar o que deu
