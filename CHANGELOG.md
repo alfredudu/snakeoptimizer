@@ -1,5 +1,9 @@
 # Histórico de mudanças do SnakeOptimizer
 
+## 1.9.22 — 28/11/2026
+
+- **Janela à prova de driver de vídeo com defeito:** quando o driver da placa de vídeo cai enquanto a janela é desenhada (o erro UCEERR_RENDERTHREADFAILURE, comum em PCs com telas azuis do driver de vídeo), o SnakeOptimizer avisa que a culpa é do driver, e não do botão clicado, e reabre desenhando a janela pelo processador. Neste PC fica assim daí em diante; para voltar a usar a placa, apague `%LOCALAPPDATA%\SnakeOptimizer\janela-sem-placa-de-video.txt`.
+
 ## 1.9.21 — 28/11/2026
 
 - **Chave do BitLocker vai sozinha para o cofre:** com o cofre ligado (Área técnica > 9), a chave é conferida a cada rodada do Atualizador (como SYSTEM) e toda vez que a janela abre como Administrador, em segundo plano e sem aviso na tela. Só manda quando a chave é nova ou mudou; sem cofre configurado, nada acontece. O resultado aparece em `%ProgramData%\SnakeOptimizer\atualizador.log` e no "último envio" da tela do BitLocker.

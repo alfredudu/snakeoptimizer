@@ -151,6 +151,26 @@ if (-not $windowOpen -and ((-not $isAdmin -and -not $Relaunched) -or -not $isSta
 
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 
+# Desenho sem a placa de vídeo: ligado sozinho neste PC depois que o driver de vídeo derrubou a janela
+# (UCEERR_RENDERTHREADFAILURE). A marca fica na pasta do usuário; apagar o arquivo volta ao normal.
+function Get-GuiSoftwareRenderingFlag { return (Join-Path $env:LOCALAPPDATA "SnakeOptimizer\janela-sem-placa-de-video.txt") }
+
+function Set-GuiSoftwareRendering {
+    try {
+        $flag = Get-GuiSoftwareRenderingFlag
+        [void](New-Item -ItemType Directory -Force -Path (Split-Path $flag -Parent))
+        Set-Content -LiteralPath $flag -Value "O driver de vídeo derrubou a janela em $((Get-Date).ToString('dd/MM/yyyy HH:mm')). Apague este arquivo para voltar a usar a placa de vídeo." -Encoding UTF8
+    }
+    catch { }
+}
+
+try {
+    if (Test-Path -LiteralPath (Get-GuiSoftwareRenderingFlag)) {
+        [System.Windows.Media.RenderOptions]::ProcessRenderMode = [System.Windows.Interop.RenderMode]::SoftwareOnly
+    }
+}
+catch { }
+
 # As dicas (ToolTip) ficam abertas enquanto o mouse está sobre o controle: o padrão do WPF as fecha em 5 segundos, antes de
 # dar tempo de ler a descrição inteira de um cartão.
 try {
@@ -5534,6 +5554,26 @@ $window.Add_Closing({
 $window.Dispatcher.Add_UnhandledException({
     param ($sender, $eventArgs)
     $eventArgs.Handled = $true
+
+    # UCEERR_RENDERTHREADFAILURE (0x88980406) e parentes: a placa de vídeo (o driver) caiu enquanto desenhava a janela.
+    # Não é a ação clicada: o WPF perde a placa e a janela não se recupera. Daqui em diante, neste PC, a janela é
+    # desenhada pelo processador (fica um pouco menos suave) e reabre sozinha.
+    $failure = $eventArgs.Exception
+    $hresult = $(if ($failure) { $failure.HResult } else { 0 })
+    if ($hresult -in 0x88980406, 0x88980403, 0x88980405 -or [string]$failure.Message -match 'UCEERR_RENDER') {
+        if ($script:RenderFailureHandled) { return }
+        $script:RenderFailureHandled = $true
+        Set-GuiSoftwareRendering
+        try { [System.Windows.Media.RenderOptions]::ProcessRenderMode = [System.Windows.Interop.RenderMode]::SoftwareOnly } catch { }
+        $next = $(if ($script:Running) { "Quando a ação que está rodando terminar, feche o SnakeOptimizer (pelo ícone perto do relógio) e abra de novo: daí em diante a janela é desenhada sem a placa de vídeo, o que evita o erro neste PC." } else { "O SnakeOptimizer vai reabrir desenhando a janela sem a placa de vídeo, o que evita o erro neste PC." })
+        [void](Show-GuiMessage -Icon Warning -Text "O driver da placa de vídeo falhou enquanto desenhava a janela (não foi o botão que você clicou).`n`n$next`n`nFalhas assim, junto com telas azuis, costumam indicar driver de vídeo com problema: vale reinstalar o driver da placa.`n`nDetalhe técnico: $([string]$failure.Message)")
+        if (-not $script:Running -and (Start-GuiRelaunch -Page $script:CurrentPage -Handover)) {
+            $script:QuitRequested = $true
+            try { $window.Close() } catch { $window.Dispatcher.InvokeShutdown() }
+        }
+        return
+    }
+
     [void](Show-GuiMessage -Icon Error -Text "Algo deu errado na janela do SnakeOptimizer.`n`nSe uma ação estava rodando, confira o resultado dela antes de continuar. Se o problema se repetir, feche e abra o SnakeOptimizer; o log fica em Sobre o SnakeOptimizer > Pasta de logs e relatórios.`n`nDetalhe técnico: $($eventArgs.Exception.Message)")
 })
 
