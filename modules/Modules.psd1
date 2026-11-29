@@ -24,6 +24,7 @@
         'WindowsUpdate',
         'Startup',
         'Hardware',
+        'Utilities',
         'Security',
         'BitLocker',
         'Reports',

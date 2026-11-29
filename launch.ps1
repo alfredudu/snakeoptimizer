@@ -42,7 +42,7 @@
 
 .PARAMETER Page
     So no modo Gui: pagina inicial (home, maintenance, diagnostics, security, cleanup, performance, repair, updates,
-    software, network, tweaks, personalize, app).
+    software, network, tweaks, personalize, tools, app).
 
 .PARAMETER InUserSession
     Para RMM que roda como SYSTEM (sessao 0, sem tela): abre a janela na sessao do usuario logado, via tarefa agendada

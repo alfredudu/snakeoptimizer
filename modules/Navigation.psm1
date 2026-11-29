@@ -3,7 +3,7 @@
 #
 # Ordem das páginas: quatro grupos pelo que a pessoa quer fazer (veja $sections no fim de Get-SnakeOptimizerNavigation):
 # Cuidar (Manutenção, Limpeza, Desempenho), Consertar (Reparo, Diagnóstico, Rede), Proteger (Segurança, Atualizações) e
-# Configurar (Programas, Ajustes, Personalização). A página do próprio SnakeOptimizer fica no rodapé da barra lateral
+# Configurar (Programas, Ajustes, Personalização), mais Ferramentas (Utilitários). A página do próprio SnakeOptimizer fica no rodapé da barra lateral
 # (Placement = Footer).
 #
 # Nomes: o rótulo de uma ação é o mesmo texto do título que ela mostra ao abrir (um teste confere), para que o botão
@@ -438,6 +438,19 @@ function Get-SnakeOptimizerNavigation {
             -Description "Abre nas Configurações do Windows a tela de fundo, os temas, as cores e as fontes" -Shortcut "Personalization")
     )
 
+    # Utilitários: ferramentas avulsas do técnico (inventário e programas de terceiros baixados na hora).
+    $pages += New-SnakeOptimizerNavPage -Id "tools" -Title "Utilitários" -Summary "Ferramentas do técnico: inventário de memória e testes de disco." -Items @(
+        (New-SnakeOptimizerNavItem -Id "tools.memory" -Label "Inventário de memória RAM" -Group "Memória" -Accent `
+            -Keywords "ram memória pente pentes slot slots dimm sodimm ddr ddr4 ddr5 upgrade fabricante serial part number inventário" `
+            -Description "Cada pente com slot, fabricante, modelo, serial, tipo e velocidade, e quantos slots sobram para upgrade" -Command "Show-SnakeOptimizerMemoryInventory"),
+        (New-SnakeOptimizerNavItem -Id "tools.crystaldiskinfo" -Label "CrystalDiskInfo (saúde dos discos)" -Group "Disco" -Admin -Accent `
+            -Keywords "crystaldiskinfo crystal disk info smart saúde disco ssd hd hdd nvme temperatura desgaste" `
+            -Description "Baixa (na primeira vez) e abre o CrystalDiskInfo: o SMART e o estado de cada disco" -Command "Show-SnakeOptimizerCrystalDiskInfo"),
+        (New-SnakeOptimizerNavItem -Id "tools.crystaldiskmark" -Label "CrystalDiskMark (velocidade do disco)" -Group "Disco" -Admin `
+            -Keywords "crystaldiskmark crystal disk mark benchmark velocidade teste disco ssd hd hdd nvme leitura gravação lento" `
+            -Description "Baixa (na primeira vez) e abre o CrystalDiskMark: mede a leitura e a gravação do disco" -Command "Show-SnakeOptimizerCrystalDiskMark")
+    )
+
     $pages += New-SnakeOptimizerNavPage -Id "app" -Title "Sobre o SnakeOptimizer" -Placement Footer `
         -Summary "Versão e atualizações, atalho, logs, monitor na bandeja, dados online e aparência." -Items @(
         (New-SnakeOptimizerNavItem -Id "app.about" -Label "Versão e pastas" -Group "Versão e dados" `
@@ -470,6 +483,7 @@ function Get-SnakeOptimizerNavigation {
         "Consertar"  = @("repair", "diagnostics", "network")
         "Proteger"   = @("security", "updates")
         "Configurar" = @("software", "tweaks", "personalize")
+        "Ferramentas" = @("tools")
     }
 
     $ordered = @()

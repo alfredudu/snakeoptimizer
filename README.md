@@ -162,6 +162,7 @@ O repositório precisa ser **público** para o `irm` funcionar sem credencial. N
 - **Segurança:** estado da proteção e verificações do Windows Defender.
 - **Personalizar o Windows:** ajustes com opção de reversão.
 - **Histórico:** relatórios, mudanças, manutenção agendada e monitor na bandeja.
+- **Utilitários do técnico:** inventário de memória RAM (cada pente, slots livres para upgrade) e o CrystalDiskInfo e o CrystalDiskMark, baixados na primeira vez (instalador oficial, com a assinatura da CrystalMark conferida) para `%ProgramData%\SnakeOptimizer\tools`, sem atalhos; o próprio item remove do PC.
 
 Algumas operações alteram configurações ou removem arquivos; confira as opções antes de executá-las.
 

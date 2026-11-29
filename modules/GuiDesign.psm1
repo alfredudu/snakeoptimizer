@@ -122,14 +122,17 @@ $script:SnakeOptimizerIcons = @{
     "palette" = "M 12 3.5 C 7.3 3.5 3.5 7.3 3.5 12 C 3.5 16.7 7.3 20.5 12 20.5 C 13.2 20.5 13.9 19.7 13.9 18.7 C 13.9 17.6 13 17.2 13 16.2 C 13 15.2 13.8 14.5 14.8 14.5 H 16.8 C 18.9 14.5 20.5 12.9 20.5 10.8 C 20.5 6.8 16.7 3.5 12 3.5 Z M 7.8 12.2 L 7.81 12.2 M 9.6 8.2 L 9.61 8.2 M 14.2 7.6 L 14.21 7.6 M 17 10.6 L 17.01 10.6"
     "keyboard" = "M 4.5 6.5 H 19.5 A 1 1 0 0 1 20.5 7.5 V 16.5 A 1 1 0 0 1 19.5 17.5 H 4.5 A 1 1 0 0 1 3.5 16.5 V 7.5 A 1 1 0 0 1 4.5 6.5 Z M 7 10 L 7.01 10 M 10.3 10 L 10.31 10 M 13.7 10 L 13.71 10 M 17 10 L 17.01 10 M 8.5 14 H 15.5"
     "admin" = "M 12 3.2 L 19.5 6 V 11.5 C 19.5 16 16.4 19.4 12 20.8 C 7.6 19.4 4.5 16 4.5 11.5 V 6 Z"
+    "toolbox" = "M 4.5 8.5 H 19.5 A 1 1 0 0 1 20.5 9.5 V 18.5 A 1 1 0 0 1 19.5 19.5 H 4.5 A 1 1 0 0 1 3.5 18.5 V 9.5 A 1 1 0 0 1 4.5 8.5 Z M 9 8.5 V 6 A 1 1 0 0 1 10 5 H 14 A 1 1 0 0 1 15 6 V 8.5 M 3.5 13 H 20.5 M 10.5 13 V 15 H 13.5 V 13"
+    "memory" = "M 4 8 H 20 A 0.5 0.5 0 0 1 20.5 8.5 V 15.5 A 0.5 0.5 0 0 1 20 16 H 4 A 0.5 0.5 0 0 1 3.5 15.5 V 8.5 A 0.5 0.5 0 0 1 4 8 Z M 7 10.5 V 13.5 M 10.5 10.5 V 13.5 M 14 10.5 V 13.5 M 17.5 10.5 V 13.5 M 6 16 V 18.5 M 9 16 V 18.5 M 12 16 V 18.5 M 15 16 V 18.5 M 18 16 V 18.5"
 }
 
 # O ícone de cada página, de cada item da navegação e de cada cartão do Início ("fact.<id>"). Item sem ícone próprio usa o
 # da página dele.
 $script:SnakeOptimizerIconNames = @{
     "home" = "home"; "maintenance" = "gauge"; "diagnostics" = "pulse"; "security" = "shield"; "cleanup" = "sparkles"
-    "repair" = "wrench"; "updates" = "sync"; "performance" = "rocket"; "software" = "apps"; "network" = "wifi"; "tweaks" = "sliders"; "personalize" = "palette"; "app" = "info"
+    "repair" = "wrench"; "updates" = "sync"; "performance" = "rocket"; "software" = "apps"; "network" = "wifi"; "tweaks" = "sliders"; "personalize" = "palette"; "tools" = "toolbox"; "app" = "info"
     "search" = "search"
+    "tools.memory" = "memory"; "tools.crystaldiskinfo" = "pulse"; "tools.crystaldiskmark" = "speed"
 
     "maintenance.recommended" = "gauge"; "maintenance.restore-point" = "flag"; "maintenance.restore" = "restore"
     "maintenance.auto" = "sync"; "maintenance.schedule" = "calendar"; "maintenance.history" = "list"

@@ -1,5 +1,11 @@
 # Histórico de mudanças do SnakeOptimizer
 
+## 1.9.25 — 29/11/2026
+
+- **Nova página Utilitários** (grupo Ferramentas, na barra lateral):
+  - **Inventário de memória RAM:** cada pente com slot, fabricante (também quando o Windows só dá o código JEDEC), modelo, serial, tipo, formato, velocidade do pente e em uso, tensão e ECC; slots da placa, livres e capacidade máxima; resumo por fabricante e dicas de upgrade.
+  - **CrystalDiskInfo (saúde dos discos)** e **CrystalDiskMark (velocidade do disco):** na primeira vez, baixam o instalador oficial, conferem a assinatura digital da CrystalMark e instalam calados em `%ProgramData%\SnakeOptimizer\tools`, sem atalhos; depois só abrem. O mesmo item tira o programa do PC (**Remover do PC**).
+
 ## 1.9.24 — 28/11/2026
 
 - **Cofre do BitLocker já na instalação:** `SO_COFRE` (o link do Nextcloud) e `SO_COFRE_SENHA` (a senha do link, se houver) junto com `SO_MODE='Install'` ligam o cofre e mandam a chave na hora, sem abrir a Área técnica. O link é conferido, fica cifrado no PC e não aparece na tela nem no `atualizador.log`. Num PC já instalado, rodar a instalação de novo só liga ou troca o cofre.
