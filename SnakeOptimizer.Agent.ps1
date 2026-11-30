@@ -75,6 +75,8 @@ $script:Alerts = @{}
 # O que o clique no último balão abre (o Id de uma ação, "" = só a janela). $null: o balão só informa, e o clique não
 # abre nada (sem isto, clicar no balão da pausa ou da pasta apagada repetia o aviso anterior).
 $script:LastAction = $null
+# A pasta deste monitor sumiu e ele sai para o da instalação entrar (Open-AgentWindow e o relógio do monitor).
+$script:Relocate = $false
 $script:Worker = $null
 $script:WorkerHandle = $null
 $script:WorkerIds = @()
@@ -94,6 +96,18 @@ function Open-AgentWindow {
 
     $gui = Join-Path $PSScriptRoot "SnakeOptimizer.Gui.ps1"
 
+    # A pasta de onde este monitor abriu sumiu (uma cópia temporária apagada, ou uma atualização que trocou a pasta com
+    # ele aberto). Com o SnakeOptimizer instalado no PC, abre a janela de lá e troca o monitor pelo da instalação (a
+    # tarefa \SnakeOptimizer\Monitor), em vez de só avisar.
+    if (-not (Test-Path -LiteralPath $gui -PathType Leaf)) {
+        $installed = Join-Path $env:ProgramData "SnakeOptimizer\app\SnakeOptimizer.Gui.ps1"
+
+        if ($installed -ne $gui -and (Test-Path -LiteralPath $installed -PathType Leaf)) {
+            $gui = $installed
+            $script:Relocate = $true
+        }
+    }
+
     if (-not (Test-Path -LiteralPath $gui -PathType Leaf)) {
         $script:LastAction = $null
         $script:Notify.ShowBalloonTip(8000, "SnakeOptimizer", "A pasta do SnakeOptimizer mudou de lugar ou foi apagada. Abra o SnakeOptimizer na pasta nova e ligue o monitor em Sobre o SnakeOptimizer > Monitor na bandeja.", [System.Windows.Forms.ToolTipIcon]::Warning)
@@ -105,6 +119,9 @@ function Open-AgentWindow {
 
     try {
         Start-Process -FilePath (Get-SnakeOptimizerPowerShellPath) -ArgumentList $arguments -WindowStyle Hidden -ErrorAction Stop
+
+        # Aberta a janela da instalação, este monitor (da pasta que sumiu) sai, e o da instalação entra no lugar.
+        if ($script:Relocate) { [System.Windows.Forms.Application]::Exit() }
     }
     catch {
         # O clique neste balão não pode repetir o aviso anterior.
@@ -473,6 +490,14 @@ $timer.Interval = 90000
 $timer.Add_Tick({
         $timer.Interval = 15000
 
+        # A pasta deste monitor sumiu e o SnakeOptimizer está instalado no PC: sai e deixa o da instalação no lugar, antes
+        # de alguém clicar no ícone e receber o aviso de pasta apagada.
+        if (-not (Test-Path -LiteralPath (Join-Path $PSScriptRoot "SnakeOptimizer.Gui.ps1") -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path $env:ProgramData "SnakeOptimizer\app\SnakeOptimizer.Gui.ps1") -PathType Leaf)) {
+            $script:Relocate = $true
+            [System.Windows.Forms.Application]::Exit()
+            return
+        }
+
         try { Invoke-AgentTick } catch { Write-Verbose "Monitor: $($_.Exception.Message)" }
     })
 $timer.Start()
@@ -498,4 +523,9 @@ finally {
     $script:StopSignal.Dispose()
     $script:Mutex.ReleaseMutex()
     $script:Mutex.Dispose()
+
+    # Trocado pelo monitor da instalação (a pasta deste sumiu): a tarefa \SnakeOptimizer\Monitor o abre, já com a trava livre.
+    if ($script:Relocate) {
+        try { Start-ScheduledTask -TaskPath "\SnakeOptimizer\" -TaskName "Monitor" -ErrorAction Stop } catch { }
+    }
 }

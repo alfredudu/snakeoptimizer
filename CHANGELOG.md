@@ -3,6 +3,7 @@
 ## 1.9.29 — 30/11/2026
 
 - **Um ícone só na bandeja:** a janela escondida (pelo X ou minimizada) não põe mais um segundo ícone igual ao do monitor; o clique no ícone do monitor já traz a janela de volta, e o menu dele ganha **Fechar a janela do SnakeOptimizer** enquanto ela está aberta. O ícone da janela só aparece no balão dela (somente enquanto o balão aparece, ou até a pessoa voltar quando a janela espera uma resposta) e quando o monitor não está aberto, para a janela nunca ficar sem caminho de volta.
+- **Monitor de uma pasta que sumiu:** um monitor aberto de uma cópia temporária ou de uma pasta trocada pela atualização dava, no clique, o aviso "A pasta do SnakeOptimizer mudou de lugar ou foi apagada". Com o SnakeOptimizer instalado no PC, ele agora sai sozinho (em até 15 segundos) e o monitor da instalação entra no lugar; um clique antes disso abre a janela da instalação.
 
 ## 1.9.28 — 30/11/2026
 
