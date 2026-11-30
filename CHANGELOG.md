@@ -2,7 +2,7 @@
 
 ## 1.9.28 — 30/11/2026
 
-- **CrystalDiskInfo, CrystalDiskMark e TreeSize instalados do jeito normal:** em Arquivos de Programas, com atalho no Menu Iniciar e aparecendo em Aplicativos instalados (antes ficavam escondidos em `%ProgramData%\SnakeOptimizer\tools`). Antes de baixar, o item procura o programa já instalado no PC (à mão, ou a versão paga do TreeSize) e abre esse. A cópia escondida das versões anteriores é removida na primeira vez que o item é aberto. Instalar ou remover esses programas não manda mais e-mail nem entra no histórico de espaço (não é limpeza).
+- **CrystalDiskInfo, CrystalDiskMark e TreeSize instalados do jeito normal:** em Arquivos de Programas, com atalho no Menu Iniciar e aparecendo em Aplicativos instalados (antes ficavam escondidos em `%ProgramData%\SnakeOptimizer\tools`). Antes de baixar, o item procura o programa já instalado no PC (à mão, ou a versão paga do TreeSize) e abre esse. A cópia escondida das versões anteriores é removida na primeira vez que o item é aberto. Instalar ou remover esses programas não manda mais e-mail nem entra no histórico de espaço (não é limpeza). O TreeSize Free passa a ser instalado para todos os usuários (o instalador dele, sem `/ALLUSERS`, instalava só no usuário logado).
 
 ## 1.9.27 — 30/11/2026
 

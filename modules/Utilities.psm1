@@ -37,6 +37,8 @@ $script:SnakeOptimizerCrystalTools = @{
         Title     = "TreeSize (o que ocupa o disco)"
         Url       = "https://nextcloud.alfredoeduardo.eti.br/index.php/s/2YkiBoqgReKPEej/download"
         Folder    = "TreeSizeFree"
+        # O instalador do TreeSize Free instala só para o usuário logado, a menos que receba /ALLUSERS.
+        ExtraArgs = "/ALLUSERS"
         Match     = '^TreeSize'
         Stem      = "TreeSize"
         Defaults  = @("JAM Software\TreeSize Free", "JAM Software\TreeSize")
@@ -674,7 +676,9 @@ function Install-SnakeOptimizerCrystalTool {
 
         # Inno Setup: /VERYSILENT sem janelas e /TASKS="" sem as opções extras (ícone na Área de Trabalho, iniciar com o
         # Windows). A pasta e o atalho do Menu Iniciar ficam os de costume do programa.
-        $process = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=`"`"" -PassThru -WindowStyle Hidden
+        $arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=`"`""
+        if ($info.ExtraArgs) { $arguments += " $($info.ExtraArgs)" }
+        $process = Start-Process -FilePath $setup -ArgumentList $arguments -PassThru -WindowStyle Hidden
         if (-not $process.WaitForExit(300000)) {
             try { $process.Kill() } catch { }
             return [PSCustomObject]@{ Path = ""; Problem = "o instalador não terminou em 5 minutos" }
