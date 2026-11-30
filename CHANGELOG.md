@@ -1,5 +1,9 @@
 # Histórico de mudanças do SnakeOptimizer
 
+## 1.9.29 — 30/11/2026
+
+- **Um ícone só na bandeja:** a janela escondida (pelo X ou minimizada) não põe mais um segundo ícone igual ao do monitor; o clique no ícone do monitor já traz a janela de volta, e o menu dele ganha **Fechar a janela do SnakeOptimizer** enquanto ela está aberta. O ícone da janela só aparece no balão dela (somente enquanto o balão aparece, ou até a pessoa voltar quando a janela espera uma resposta) e quando o monitor não está aberto, para a janela nunca ficar sem caminho de volta.
+
 ## 1.9.28 — 30/11/2026
 
 - **CrystalDiskInfo, CrystalDiskMark e TreeSize instalados do jeito normal:** em Arquivos de Programas, com atalho no Menu Iniciar e aparecendo em Aplicativos instalados (antes ficavam escondidos em `%ProgramData%\SnakeOptimizer\tools`). Antes de baixar, o item procura o programa já instalado no PC (à mão, ou a versão paga do TreeSize) e abre esse. A cópia escondida das versões anteriores é removida na primeira vez que o item é aberto. Instalar ou remover esses programas não manda mais e-mail nem entra no histórico de espaço (não é limpeza). O TreeSize Free passa a ser instalado para todos os usuários (o instalador dele, sem `/ALLUSERS`, instalava só no usuário logado).

@@ -1109,7 +1109,7 @@ function Set-GuiTaskbarFlash {
 
     # Escondida na bandeja, a janela não tem botão para piscar: o aviso sai do ícone perto do relógio.
     if ($On -and (Test-GuiInTray)) {
-        Show-GuiTrayBalloon -Text "O SnakeOptimizer precisa da sua resposta. Clique aqui para voltar à janela." -Icon Warning
+        Show-GuiTrayBalloon -Text "O SnakeOptimizer precisa da sua resposta. Clique aqui para voltar à janela." -Icon Warning -Keep
     }
 }
 
@@ -1121,6 +1121,8 @@ function Set-GuiTaskbarFlash {
 # ---------------------------------------------------------------------------
 
 $script:TrayIcon = $null
+$script:InTray = $false
+$script:TrayIconUntil = [datetime]::MinValue
 $script:TrayHintShown = $false
 $script:QuitRequested = $false
 $script:StateBeforeTray = "Normal"
@@ -1145,7 +1147,7 @@ function Get-GuiTrayIcon {
     $open.Font = New-Object System.Drawing.Font($open.Font, [System.Drawing.FontStyle]::Bold)
     $open.Add_Click({ Show-GuiFromTray })
     [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-    $quit = $menu.Items.Add("Fechar o SnakeOptimizer")
+    $quit = $menu.Items.Add("Fechar a janela do SnakeOptimizer")
     $quit.Add_Click({ Close-GuiForReal })
     $tray.ContextMenuStrip = $menu
 
@@ -1161,17 +1163,88 @@ function Get-GuiTrayIcon {
 
 
 function Test-GuiInTray {
-    return ($null -ne $script:TrayIcon -and $script:TrayIcon.Visible -and -not $window.IsVisible)
+    return ($script:InTray -and -not $window.IsVisible)
+}
+
+
+$script:GuiIsDesktopUser = $null
+
+function Test-GuiIsDesktopUser {
+    <#
+    A janela roda na mesma conta de quem está na sessão (o dono do Explorer). O monitor abre com essa conta: se a janela
+    foi elevada com outro Administrador, o clique no ícone do monitor não acharia esta janela, e ela mantém o próprio
+    ícone. Lido uma vez; na dúvida, mantém o ícone.
+    #>
+    if ($null -ne $script:GuiIsDesktopUser) { return $script:GuiIsDesktopUser }
+
+    $script:GuiIsDesktopUser = $false
+
+    try {
+        $session = (Get-Process -Id $PID).SessionId
+        $explorer = Get-CimInstance -ClassName Win32_Process -Filter "Name = 'explorer.exe' AND SessionId = $session" -ErrorAction Stop | Select-Object -First 1
+
+        if ($null -ne $explorer) {
+            $owner = Invoke-CimMethod -InputObject $explorer -MethodName GetOwnerSid -ErrorAction Stop
+            $script:GuiIsDesktopUser = ([string]$owner.Sid -eq [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+        }
+    }
+    catch { }
+
+    return $script:GuiIsDesktopUser
+}
+
+
+function Test-GuiAgentRunning {
+    # O monitor (SnakeOptimizer.Agent.ps1) está na bandeja desta sessão, na mesma conta da janela. A trava dele, vista
+    # daqui (elevada), pode existir sem dar acesso: também conta como aberto.
+    if (-not (Test-GuiIsDesktopUser)) { return $false }
+
+    try {
+        $existing = [System.Threading.Mutex]::OpenExisting("Local\SnakeOptimizer.Agent")
+        $existing.Dispose()
+        return $true
+    }
+    catch [System.UnauthorizedAccessException] {
+        return $true
+    }
+    catch {
+        return $false
+    }
+}
+
+
+function Update-GuiTrayIcon {
+    <#
+    Com o monitor na bandeja, a janela escondida não põe um segundo ícone igual ao lado dele: o clique no ícone do monitor
+    já traz a janela de volta. O ícone da janela só aparece com um balão dela (até ele sumir, ou até a pessoa voltar,
+    quando a janela espera uma resposta) e quando o monitor não está aberto (a janela nunca fica sem caminho de volta).
+    #>
+    if (-not (Test-GuiInTray) -or $null -eq $script:TrayIcon) { return }
+
+    $show = ((Get-Date) -lt $script:TrayIconUntil) -or -not (Test-GuiAgentRunning)
+
+    if ($script:TrayIcon.Visible -ne $show) {
+        try { $script:TrayIcon.Visible = $show } catch { }
+    }
 }
 
 
 function Show-GuiTrayBalloon {
+    # -Keep: o ícone da janela fica até a pessoa voltar a ela (uma pergunta esperando resposta).
     param (
         [Parameter(Mandatory)][string]$Text,
-        [ValidateSet("Info", "Warning", "Error", "None")][string]$Icon = "Info"
+        [ValidateSet("Info", "Warning", "Error", "None")][string]$Icon = "Info",
+        [switch]$Keep
     )
 
-    try { (Get-GuiTrayIcon).ShowBalloonTip(6000, "SnakeOptimizer", $Text, [System.Windows.Forms.ToolTipIcon]::$Icon) } catch { }
+    $script:TrayIconUntil = $(if ($Keep) { [datetime]::MaxValue } else { (Get-Date).AddSeconds(10) })
+
+    try {
+        $tray = Get-GuiTrayIcon
+        $tray.Visible = $true
+        $tray.ShowBalloonTip(6000, "SnakeOptimizer", $Text, [System.Windows.Forms.ToolTipIcon]::$Icon)
+    }
+    catch { }
 }
 
 
@@ -1181,14 +1254,17 @@ function Hide-GuiToTray {
 
     try {
         $tray = Get-GuiTrayIcon
-        $tray.Visible = $true
+        $script:InTray = $true
+        $script:TrayIconUntil = [datetime]::MinValue
+        # Com o monitor aberto, o ícone dele já traz a janela de volta (Update-GuiTrayIcon).
+        $tray.Visible = -not (Test-GuiAgentRunning)
         $window.Hide()
 
         # Só da primeira vez: quem já viu sabe onde a janela foi parar.
         if (-not $script:TrayHintShown) {
             $script:TrayHintShown = $true
-            $text = $(if ($script:Running) { "Continua trabalhando aqui na bandeja. Clique no ícone para voltar à janela." } else { "O SnakeOptimizer continua aberto aqui na bandeja. Clique no ícone para voltar." })
-            if ($FromClose) { $text += " Para fechar de vez: botão direito no ícone > Fechar o SnakeOptimizer." }
+            $text = $(if ($script:Running) { "Continua trabalhando aqui na bandeja. Clique no ícone do SnakeOptimizer para voltar à janela." } else { "O SnakeOptimizer continua aberto aqui na bandeja. Clique no ícone do SnakeOptimizer para voltar." })
+            if ($FromClose) { $text += " Para fechar de vez: botão direito no ícone > Fechar a janela do SnakeOptimizer." }
             Show-GuiTrayBalloon -Text $text
         }
 
@@ -1219,6 +1295,8 @@ function Show-GuiFromTray {
         $window.Topmost = $false
     }
     finally {
+        $script:InTray = $false
+        $script:TrayIconUntil = [datetime]::MinValue
         if ($null -ne $script:TrayIcon) { $script:TrayIcon.Visible = $false }
     }
 }
@@ -5665,7 +5743,14 @@ $script:StartActionTimer.Add_Tick({
 # uma ação, ela roda (ou, com outra ação em andamento, a pessoa é avisada).
 $script:RequestTimer = New-Object System.Windows.Threading.DispatcherTimer
 $script:RequestTimer.Interval = [TimeSpan]::FromMilliseconds(500)
+$script:TrayCheckAt = [datetime]::MinValue
 $script:RequestTimer.Add_Tick({
+    # A cada 3 segundos, na bandeja: o ícone da janela some quando o monitor já mostra o dele (e volta se o monitor fechar).
+    if ($script:InTray -and (Get-Date) -ge $script:TrayCheckAt) {
+        $script:TrayCheckAt = (Get-Date).AddSeconds(3)
+        try { Update-GuiTrayIcon } catch { }
+    }
+
     try {
         $request = Receive-SnakeOptimizerWindowRequest
         if ($null -eq $request) { return }

@@ -114,6 +114,35 @@ function Open-AgentWindow {
 }
 
 
+function Test-AgentWindowOpen {
+    # A janela do SnakeOptimizer está aberta nesta sessão (mesmo escondida na bandeja). A trava da janela elevada, vista
+    # daqui sem elevação, pode existir sem dar acesso: também conta como aberta.
+    try {
+        $existing = [System.Threading.Mutex]::OpenExisting("Local\SnakeOptimizer.Window.$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)")
+        $existing.Dispose()
+        return $true
+    }
+    catch [System.UnauthorizedAccessException] {
+        return $true
+    }
+    catch {
+        return $false
+    }
+}
+
+
+function Close-AgentWindow {
+    # Pede à janela aberta que feche de vez (o mesmo pedido "app.quit" do Atualizar agora; o X só a esconde). Com uma
+    # ação rodando, a janela volta e pergunta antes de fechar.
+    try {
+        Write-SnakeOptimizerStateJson -Path (Join-Path (Get-SnakeOptimizerDataPath) "window-request.json") -InputObject ([ordered]@{ Action = "app.quit"; At = (Get-Date).ToString("o", [System.Globalization.CultureInfo]::InvariantCulture) })
+    }
+    catch {
+        Write-Verbose "Monitor: $($_.Exception.Message)"
+    }
+}
+
+
 function Update-AgentTooltip {
     # O texto ao passar o mouse (até 63 caracteres; o texto vem de Get-SnakeOptimizerAgentTooltip).
     $script:Notify.Text = Get-SnakeOptimizerAgentTooltip -Alerts @($script:Alerts.Values) -FirstReading $script:FirstReading -PausedUntil (Get-SnakeOptimizerAgentPausedUntil)
@@ -394,6 +423,11 @@ function Update-AgentMenu {
 
     Add-AgentMenuItem -Text $(if (Test-SnakeOptimizerAgentPaused) { "Retomar os avisos" } else { "Pausar avisos por 24 horas" }) -OnClick { Switch-AgentPause }
     Add-AgentMenuItem -Text "Configurar o monitor..." -Action "app.monitor"
+
+    # A janela escondida na bandeja não mostra um segundo ícone quando o monitor está aqui: fechar de vez é por este menu.
+    if (Test-AgentWindowOpen) {
+        Add-AgentMenuItem -Text "Fechar a janela do SnakeOptimizer" -OnClick { Close-AgentWindow }
+    }
 
     # Fechar só vale até a próxima entrada no Windows quando o monitor está ligado para abrir com ele.
     $enabled = $false
