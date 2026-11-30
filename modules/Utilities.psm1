@@ -414,7 +414,12 @@ function Show-SnakeOptimizerDiskIdentification {
             else {
                 $unknown++
                 Write-SnakeOptimizerKeyValue -Label "Formato" -Value (Get-SnakeOptimizerDiskGuess -Bus $bus -Media $media -Laptop $laptop) -Level Warn
-                if ($found -and $found.Note) { Write-SnakeOptimizerKeyValue -Label "Observação" -Value $found.Note }
+                if ($found) {
+                    if ($found.Interface -and $found.Interface -ne "desconhecido") { $interface = $found.Interface; Write-SnakeOptimizerKeyValue -Label "Interface" -Value $interface }
+                    if ($found.Generation) { Write-SnakeOptimizerKeyValue -Label "Geração" -Value $found.Generation }
+                    if ($found.Note) { Write-SnakeOptimizerKeyValue -Label "Observação" -Value $found.Note }
+                    if ($found.Source) { Write-SnakeOptimizerKeyValue -Label "Fonte" -Value $found.Source }
+                }
                 if ($lookup.Problem) { Write-SnakeOptimizerKeyValue -Label "Pesquisa" -Value $lookup.Problem }
             }
         }
