@@ -132,7 +132,7 @@ $script:SnakeOptimizerIconNames = @{
     "home" = "home"; "maintenance" = "gauge"; "diagnostics" = "pulse"; "security" = "shield"; "cleanup" = "sparkles"
     "repair" = "wrench"; "updates" = "sync"; "performance" = "rocket"; "software" = "apps"; "network" = "wifi"; "tweaks" = "sliders"; "personalize" = "palette"; "tools" = "toolbox"; "app" = "info"
     "search" = "search"
-    "tools.memory" = "memory"; "tools.crystaldiskinfo" = "pulse"; "tools.crystaldiskmark" = "speed"
+    "tools.memory" = "memory"; "tools.disk-identify" = "disk";"tools.crystaldiskinfo" = "pulse"; "tools.crystaldiskmark" = "speed"
 
     "maintenance.recommended" = "gauge"; "maintenance.restore-point" = "flag"; "maintenance.restore" = "restore"
     "maintenance.auto" = "sync"; "maintenance.schedule" = "calendar"; "maintenance.history" = "list"

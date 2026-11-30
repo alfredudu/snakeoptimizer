@@ -81,13 +81,15 @@ Ou pela janela: **Sobre o SnakeOptimizer > Versão nova e instalação no PC**. 
 - o **ícone na bandeja** (perto do relógio) para todos os usuários, pela tarefa `\SnakeOptimizer\Monitor`, que roda ao entrar no Windows e é recriada pelo Atualizador se sumir. Ele que avisa quando o disco enche, a proteção desliga ou falta manutenção, e abre o SnakeOptimizer com um clique. Cada usuário pode desligá-lo na própria conta;
 - atalhos **SnakeOptimizer** na Área de Trabalho pública e no Menu Iniciar, que abrem como Administrador e conferem a versão antes de abrir.
 
-**Já com o cofre das chaves do BitLocker:** passe o link do Nextcloud (pasta compartilhada com *Solicitar arquivos*) e, se houver, a senha do link. O cofre fica ligado e a chave já vai na hora; depois, a cada hora pelo Atualizador, sempre que ela mudar. O link fica cifrado no PC e não aparece na tela nem no registro. Não coloque o link em arquivos públicos: guarde o comando só com você.
+**Cofre e e-mail pelo serviço central:** sem nada configurado no PC, o SnakeOptimizer manda a chave do BitLocker e os relatórios por e-mail pelo serviço da Snake Tech (`otimizar.snaketech.com.br`). O link do cofre, a senha do SMTP e o destinatário ficam só no servidor (nunca no PC nem no GitHub). O que estiver configurado no próprio PC (Área técnica) tem preferência.
+
+**Com outro cofre neste PC:** passe o link do Nextcloud (pasta compartilhada com *Solicitar arquivos*) e, se houver, a senha do link. O cofre fica ligado e a chave já vai na hora; depois, a cada hora pelo Atualizador, sempre que ela mudar. O link fica cifrado no PC e não aparece na tela nem no registro. Não coloque o link em arquivos públicos: guarde o comando só com você.
 
 ```powershell
 $env:SO_MODE='Install'; $env:SO_COFRE='<link do Nextcloud>'; $env:SO_COFRE_SENHA='<senha do link>'; irm links.snaketech.com.br/otimizar | iex
 ```
 
-Rodar de novo a instalação com `SO_COFRE` num PC já instalado só liga (ou troca) o cofre. Outro caminho: a Área técnica exporta um `.snakemail` (cifrado com a senha técnica) que leva o e-mail e o cofre juntos para outro PC.
+Rodar de novo a instalação com `SO_COFRE` num PC já instalado só liga (ou troca) o cofre. No fim da instalação, as linhas com `SO_COFRE` saem do histórico do PowerShell (a seta para cima e o `ConsoleHost_history.txt`). Outro caminho: a Área técnica exporta um `.snakemail` (cifrado com a senha técnica) que leva o e-mail e o cofre juntos para outro PC.
 
 O SnakeOptimizer não vira um *serviço* do Windows no sentido estrito: é PowerShell, e um serviço não pode mostrar janela. A tarefa do Agendador como SYSTEM faz esse papel, como no CCleaner e em outros utilitários. Para remover: `$env:SO_MODE='Uninstall'; irm links.snaketech.com.br/otimizar | iex` (mantém relatórios e histórico).
 
@@ -162,7 +164,7 @@ O repositório precisa ser **público** para o `irm` funcionar sem credencial. N
 - **Segurança:** estado da proteção e verificações do Windows Defender.
 - **Personalizar o Windows:** ajustes com opção de reversão.
 - **Histórico:** relatórios, mudanças, manutenção agendada e monitor na bandeja.
-- **Utilitários do técnico:** inventário de memória RAM (cada pente, slots livres para upgrade) e o CrystalDiskInfo e o CrystalDiskMark, baixados na primeira vez (instalador oficial, com a assinatura da CrystalMark conferida) para `%ProgramData%\SnakeOptimizer\tools`, sem atalhos; o próprio item remove do PC.
+- **Utilitários do técnico:** inventário de memória RAM (cada pente, slots livres para upgrade), **Identificar os discos** (formato M.2 2230/2242/2280, 2,5" ou 3,5", interface, geração, vida restante e o que comprar para trocar; pela tabela `config\discos-regras.json` e, para modelo que ela não conhece, pela pesquisa do serviço central) e o CrystalDiskInfo e o CrystalDiskMark, baixados na primeira vez (instalador oficial, com a assinatura da CrystalMark conferida) para `%ProgramData%\SnakeOptimizer\tools`, sem atalhos; o próprio item remove do PC.
 
 Algumas operações alteram configurações ou removem arquivos; confira as opções antes de executá-las.
 

@@ -439,10 +439,13 @@ function Get-SnakeOptimizerNavigation {
     )
 
     # Utilitários: ferramentas avulsas do técnico (inventário e programas de terceiros baixados na hora).
-    $pages += New-SnakeOptimizerNavPage -Id "tools" -Title "Utilitários" -Summary "Ferramentas do técnico: inventário de memória e testes de disco." -Items @(
+    $pages += New-SnakeOptimizerNavPage -Id "tools" -Title "Utilitários" -Summary "Ferramentas do técnico: inventário de memória, identificação e testes de disco." -Items @(
         (New-SnakeOptimizerNavItem -Id "tools.memory" -Label "Inventário de memória RAM" -Group "Memória" -Accent `
             -Keywords "ram memória pente pentes slot slots dimm sodimm ddr ddr4 ddr5 upgrade fabricante serial part number inventário" `
             -Description "Cada pente com slot, fabricante, modelo, serial, tipo e velocidade, e quantos slots sobram para upgrade" -Command "Show-SnakeOptimizerMemoryInventory"),
+        (New-SnakeOptimizerNavItem -Id "tools.disk-identify" -Label "Identificar os discos" -Group "Disco" -Admin -Accent `
+            -Keywords "identificar disco discos ssd hd hdd nvme sata m.2 m2 2230 2242 2280 2,5 3,5 formato tamanho troca trocar comprar upgrade vida desgaste modelo" `
+            -Description "O formato de cada disco (M.2 2230, 2280, 2,5"", 3,5""), a interface, a vida restante e o que comprar para trocar" -Command "Show-SnakeOptimizerDiskIdentification"),
         (New-SnakeOptimizerNavItem -Id "tools.crystaldiskinfo" -Label "CrystalDiskInfo (saúde dos discos)" -Group "Disco" -Admin -Accent `
             -Keywords "crystaldiskinfo crystal disk info smart saúde disco ssd hd hdd nvme temperatura desgaste" `
             -Description "Baixa (na primeira vez) e abre o CrystalDiskInfo: o SMART e o estado de cada disco" -Command "Show-SnakeOptimizerCrystalDiskInfo"),

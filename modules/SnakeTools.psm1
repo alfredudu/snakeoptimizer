@@ -1693,7 +1693,7 @@ function Invoke-SnakeOptimizerUnattendedRun {
     if ($requested -contains "verificar" -and $requested -notcontains "cofre-bitlocker") {
         $vault = $null
         try { $vault = Get-SnakeOptimizerBitLockerVaultConfig } catch { $vault = $null }
-        if ($vault -and $vault.Enabled -and $vault.Url) { $toRun = @($script:SnakeOptimizerUnattendedTasks.Keys | Where-Object { $requested -contains $_ -or $_ -eq "cofre-bitlocker" }) }
+        if ($vault -and (Get-SnakeOptimizerBitLockerVaultMode -Config $vault) -ne "Off") { $toRun = @($script:SnakeOptimizerUnattendedTasks.Keys | Where-Object { $requested -contains $_ -or $_ -eq "cofre-bitlocker" }) }
     }
 
     $summary = @()

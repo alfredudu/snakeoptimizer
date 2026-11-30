@@ -830,4 +830,21 @@ catch {
 }
 finally {
     Remove-Item Env:SO_ACTION, Env:SO_MODE, Env:SO_PAGE, Env:SO_SOURCE, Env:SO_SHA256, Env:SO_TASK, Env:SO_COFRE, Env:SO_COFRE_SENHA -ErrorAction SilentlyContinue
+
+    # The vault link typed on the command line ($env:SO_COFRE='...') stays in the PSReadLine history file: drop those
+    # lines (only them) so the next person at this PC cannot read the link with the up arrow or in the file.
+    if ($Cofre -or $CofreSenha) {
+        try {
+            $historyPath = $null
+            try { $historyPath = (Get-PSReadLineOption -ErrorAction Stop).HistorySavePath } catch { }
+            if (-not $historyPath) { $historyPath = Join-Path $env:APPDATA "Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt" }
+            if (Test-Path -LiteralPath $historyPath) {
+                $lines = @(Get-Content -LiteralPath $historyPath -Encoding UTF8 -ErrorAction Stop)
+                $kept = @($lines | Where-Object { $_ -notmatch 'SO_COFRE' })
+                if ($kept.Count -ne $lines.Count) { Set-Content -LiteralPath $historyPath -Value $kept -Encoding UTF8 -ErrorAction Stop }
+            }
+            try { [Microsoft.PowerShell.PSConsoleReadLine]::ClearHistory() } catch { }
+        }
+        catch { }
+    }
 }

@@ -195,6 +195,267 @@ function Show-SnakeOptimizerMemoryInventory {
 
 
 # ---------------------------------------------------------------------------
+# Identificar os discos (formato físico, vida restante e o que comprar para trocar)
+# ---------------------------------------------------------------------------
+# O Windows diz o barramento (NVMe, SATA) e o tipo (SSD, HD), mas não o tamanho físico (2230, 2280, 2,5", 3,5"). Quem
+# diz é o modelo: primeiro a tabela config\discos-regras.json (a mesma do serviço central), depois o serviço central
+# (que guarda o que já pesquisou e, para modelo novo, pesquisa na web com o Claude). As respostas do serviço ficam
+# guardadas neste PC também, para a próxima vez não precisar da internet.
+
+$script:SnakeOptimizerDiskRules = $null
+
+
+function Get-SnakeOptimizerDiskRules {
+    if ($null -ne $script:SnakeOptimizerDiskRules) { return $script:SnakeOptimizerDiskRules }
+
+    $script:SnakeOptimizerDiskRules = @()
+    try {
+        $path = Join-Path (Split-Path -Parent $PSScriptRoot) "config\discos-regras.json"
+        $document = [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8) | ConvertFrom-Json
+        $script:SnakeOptimizerDiskRules = @($document.regras)
+    }
+    catch { Write-Verbose "Tabela de discos: $($_.Exception.Message)" }
+
+    return $script:SnakeOptimizerDiskRules
+}
+
+
+function ConvertTo-SnakeOptimizerDiskModelKey {
+    # O modelo como o serviço aceita: até 60 caracteres, só letras, números, espaço e . _ - / ( ) + , #, em maiúsculas.
+    param ([AllowEmptyString()][string]$Model)
+
+    $text = (([string]$Model) -replace '[^A-Za-z0-9 ._\-/()+,#]', ' ' -replace '\s+', ' ').Trim().ToUpperInvariant()
+    if ($text.Length -gt 60) { $text = $text.Substring(0, 60).Trim() }
+    return $text
+}
+
+
+function Find-SnakeOptimizerDiskRule {
+    param ([Parameter(Mandatory)][string]$Model)
+
+    foreach ($rule in @(Get-SnakeOptimizerDiskRules)) {
+        $pattern = [string]$rule.padrao
+        if (-not $pattern) { continue }
+        try {
+            if ([regex]::IsMatch($Model, $pattern, [Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
+                return [PSCustomObject]@{
+                    Format = [string]$rule.formato; Interface = [string]$rule.interface; Generation = [string]$rule.geracao
+                    Confidence = [string]$rule.confianca; Note = [string]$rule.obs; Source = ""; Origin = "tabela do app"
+                }
+            }
+        }
+        catch { }
+    }
+    return $null
+}
+
+
+function Get-SnakeOptimizerDiskCachePath {
+    $root = Join-Path $env:ProgramData "SnakeOptimizer"
+    return (Join-Path $root "discos-identificados.json")
+}
+
+
+function Get-SnakeOptimizerDiskLookup {
+    <#
+    O formato de um disco pelo modelo: Format, Interface, Generation, Confidence (alta/media/baixa), Note, Source (link)
+    e Origin (de onde veio). $null com Problem quando ninguém soube dizer.
+    #>
+    param (
+        [Parameter(Mandatory)][string]$Model,
+        [string]$Bus = "",
+        [string]$Media = "",
+        [int]$SizeGb = 0
+    )
+
+    $key = ConvertTo-SnakeOptimizerDiskModelKey -Model $Model
+    if ($key.Length -lt 2) { return [PSCustomObject]@{ Result = $null; Problem = "o Windows não informou o modelo" } }
+
+    $rule = Find-SnakeOptimizerDiskRule -Model $key
+    if ($rule) { return [PSCustomObject]@{ Result = $rule; Problem = "" } }
+
+    $cachePath = Get-SnakeOptimizerDiskCachePath
+    $cache = @{}
+    try {
+        if (Test-Path -LiteralPath $cachePath) {
+            $saved = [IO.File]::ReadAllText($cachePath, [Text.Encoding]::UTF8) | ConvertFrom-Json
+            foreach ($property in $saved.PSObject.Properties) { $cache[$property.Name] = $property.Value }
+        }
+    }
+    catch { }
+
+    if ($cache.ContainsKey($key)) {
+        $item = $cache[$key]
+        return [PSCustomObject]@{ Result = [PSCustomObject]@{ Format = [string]$item.Format; Interface = [string]$item.Interface; Generation = [string]$item.Generation; Confidence = [string]$item.Confidence; Note = [string]$item.Note; Source = [string]$item.Source; Origin = "pesquisa guardada neste PC" }; Problem = "" }
+    }
+
+    $busText = $(if ($Bus -in @("NVMe", "SATA", "SAS", "USB", "RAID", "ATA", "SCSI", "SD", "MMC")) { $Bus } else { "" })
+    $mediaText = $(if ($Media -in @("SSD", "HDD", "SCM")) { $Media } else { "" })
+    $answer = Invoke-SnakeOptimizerService -Action disco -Body @{ modelo = $key; barramento = $busText; midia = $mediaText; tamanho_gb = $SizeGb } -TimeoutSec 180
+    if (-not $answer.Ok) { return [PSCustomObject]@{ Result = $null; Problem = $answer.Problem } }
+
+    $data = $answer.Data
+    $origin = switch ([string]$data.origem) { "tabela" { "tabela do serviço central" } "cache" { "pesquisa já feita (serviço central)" } default { "pesquisa na web (serviço central)" } }
+    $result = [PSCustomObject]@{
+        Format = [string]$data.formato; Interface = [string]$data.interface; Generation = [string]$data.geracao
+        Confidence = [string]$data.confianca; Note = [string]$data.observacao; Source = [string]$data.fonte; Origin = $origin
+    }
+
+    if ([string]$data.origem -ne "tabela" -and $result.Format -and $result.Format -ne "desconhecido") {
+        try {
+            $cache[$key] = [PSCustomObject]@{ Format = $result.Format; Interface = $result.Interface; Generation = $result.Generation; Confidence = $result.Confidence; Note = $result.Note; Source = $result.Source }
+            [IO.File]::WriteAllText($cachePath, ([PSCustomObject]$cache | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
+        }
+        catch { }
+    }
+
+    return [PSCustomObject]@{ Result = $result; Problem = "" }
+}
+
+
+function Get-SnakeOptimizerDiskGuess {
+    # Sem identificação pelo modelo: o que dá para dizer pelo barramento, pelo tipo e pelo gabinete.
+    param ([string]$Bus, [string]$Media, [bool]$Laptop)
+
+    if ($Bus -eq "NVMe") { return "M.2 NVMe (comprimento não identificado: 2230, 2242 ou 2280; confira a etiqueta)" }
+    if ($Media -eq "HDD") { return $(if ($Laptop) { '2,5" (provável: HD de notebook)' } else { '3,5" (provável: HD de desktop)' }) }
+    if ($Media -eq "SSD" -and $Bus -eq "SATA") { return 'SSD SATA: 2,5" ou M.2 SATA (confira no PC)' }
+    return "não identificado"
+}
+
+
+function Get-SnakeOptimizerDiskReplacementTip {
+    param ([string]$Format, [string]$Interface, [string]$Media)
+
+    if ($Format -like "BGA*") { return "Soldado na placa: não tem troca. Para mais espaço, veja se a placa tem outro slot M.2 livre ou use um SSD externo." }
+    if ($Format -match '^M\.2 (\d+)$') {
+        $size = $Matches[1]
+        if ($Interface -eq "SATA") { return "SSD M.2 SATA $size (chave B+M). Um NVMe só serve se o slot aceitar NVMe (confira no manual: nem todo slot M.2 aceita os dois)." }
+        $tip = "SSD NVMe M.2 $size (chave M). Pode ser de geração mais nova (PCIe 4.0 numa placa 3.0): funciona, na velocidade da placa."
+        if ($size -ne "2280") { $tip += " Confira o comprimento: um 2280 não cabe no lugar de um $size." }
+        return $tip
+    }
+    if ($Format -eq "mSATA") { return "SSD mSATA (formato antigo e raro: procure exatamente por 'SSD mSATA')." }
+    if ($Format -eq '2,5"') {
+        if ($Media -eq "HDD") { return 'Troque por um SSD SATA 2,5" (7 mm serve em qualquer notebook): o ganho de velocidade é enorme.' }
+        return 'SSD SATA 2,5" (7 mm serve em qualquer notebook).'
+    }
+    if ($Format -eq '3,5"') { return 'Para o Windows, use um SSD (SATA 2,5" com adaptador de 3,5", ou NVMe se a placa tiver M.2). Para guardar arquivos, um HD 3,5" SATA.' }
+    if ($Format -like "externo*") { return "Disco externo (USB): troca por outro externo; não precisa abrir o PC." }
+    return "Confira a etiqueta do disco antes de comprar a peça."
+}
+
+
+function Show-SnakeOptimizerDiskIdentification {
+    # Cada disco: modelo, formato físico (2230, 2280, 2,5", 3,5"...), interface, vida restante e o que comprar para trocar.
+    $title = "Identificar os discos"
+    Enter-SnakeOptimizerAction -Title $title
+
+    $disks = @()
+    try { $disks = @(Get-PhysicalDisk -ErrorAction Stop | Sort-Object { [int]$_.DeviceId }) } catch { }
+
+    if ($disks.Count -eq 0) {
+        Write-SnakeOptimizerStatus -Type Warning -Message "O Windows não listou nenhum disco."
+        Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Skipped -Detail "nenhum disco listado")
+        return
+    }
+
+    $laptop = $false
+    try { $laptop = [bool](Test-SnakeOptimizerLaptop) } catch { }
+    $admin = Test-SnakeOptimizerElevation
+    $worn = 0
+    $unknown = 0
+
+    Write-SnakeOptimizerStatus -Type Running -Message "Identificando $(Format-SnakeOptimizerCount -Count $disks.Count -One 'disco' -Many 'discos') (o modelo que a tabela não conhece é pesquisado no serviço central; pode levar até um minuto)..."
+
+    foreach ($disk in $disks) {
+        $model = ([string]$disk.Model).Trim()
+        if (-not $model) { $model = ([string]$disk.FriendlyName).Trim() }
+        $bus = [string]$disk.BusType
+        $media = [string]$disk.MediaType
+        $sizeGb = [int]([int64]$disk.Size / 1GB)
+
+        $system = $false
+        try { $system = [bool](Get-Disk -Number ([int]$disk.DeviceId) -ErrorAction Stop | Where-Object { $_.IsBoot -or $_.IsSystem }) } catch { }
+
+        Write-SnakeOptimizerSection -Title "Disco $($disk.DeviceId) · $(if ($model) { $model } else { 'sem modelo' })"
+        Write-SnakeOptimizerKeyValue -Label "Capacidade" -Value (Format-SnakeOptimizerBytes -Bytes ([int64]$disk.Size))
+        Write-SnakeOptimizerKeyValue -Label "Tipo" -Value $(switch ($media) { "SSD" { "SSD" } "HDD" { "HD (disco mecânico)" } "SCM" { "memória persistente" } default { "não informado" } })
+        Write-SnakeOptimizerKeyValue -Label "Barramento" -Value $(if ($bus) { $bus } else { "não informado" })
+        if ($system) { Write-SnakeOptimizerKeyValue -Label "Uso" -Value "disco do Windows" }
+        if (([string]$disk.SerialNumber).Trim()) { Write-SnakeOptimizerKeyValue -Label "Número de série" -Value ([string]$disk.SerialNumber).Trim() }
+        if (([string]$disk.FirmwareVersion).Trim()) { Write-SnakeOptimizerKeyValue -Label "Firmware" -Value ([string]$disk.FirmwareVersion).Trim() }
+
+        # Formato físico.
+        $format = ""
+        $interface = $(if ($bus -in @("NVMe", "SATA", "SAS")) { $bus } else { "" })
+        if ($bus -eq "USB") {
+            $format = "externo (USB)"
+            Write-SnakeOptimizerKeyValue -Label "Formato" -Value $format
+        }
+        elseif ($bus -in @("Virtual", "File Backed Virtual", "Storage Spaces", "iSCSI")) {
+            Write-SnakeOptimizerKeyValue -Label "Formato" -Value "disco virtual ($bus)"
+            $format = "virtual"
+        }
+        else {
+            $lookup = Get-SnakeOptimizerDiskLookup -Model $model -Bus $bus -Media $media -SizeGb $sizeGb
+            $found = $lookup.Result
+            if ($found -and $found.Format -and $found.Format -ne "desconhecido") {
+                $format = $found.Format
+                if ($found.Interface -and $found.Interface -ne "desconhecido") { $interface = $found.Interface }
+                $confidence = switch ($found.Confidence) { "alta" { "certeza alta" } "media" { "o normal desse modelo; confira a etiqueta" } default { "incerto; confira a etiqueta" } }
+                Write-SnakeOptimizerKeyValue -Label "Formato" -Value "$format ($confidence)" -Level $(if ($found.Confidence -eq "baixa") { "Warn" } else { "Ok" })
+                Write-SnakeOptimizerKeyValue -Label "Interface" -Value $(if ($interface) { $interface } else { "não informada" })
+                if ($found.Generation) { Write-SnakeOptimizerKeyValue -Label "Geração" -Value $found.Generation }
+                if ($found.Note) { Write-SnakeOptimizerKeyValue -Label "Observação" -Value $found.Note }
+                Write-SnakeOptimizerKeyValue -Label "Identificado por" -Value $found.Origin
+                if ($found.Source) { Write-SnakeOptimizerKeyValue -Label "Fonte" -Value $found.Source }
+            }
+            else {
+                $unknown++
+                Write-SnakeOptimizerKeyValue -Label "Formato" -Value (Get-SnakeOptimizerDiskGuess -Bus $bus -Media $media -Laptop $laptop) -Level Warn
+                if ($found -and $found.Note) { Write-SnakeOptimizerKeyValue -Label "Observação" -Value $found.Note }
+                if ($lookup.Problem) { Write-SnakeOptimizerKeyValue -Label "Pesquisa" -Value $lookup.Problem }
+            }
+        }
+
+        # Saúde e vida restante (o desgaste vem do próprio disco; exige Administrador).
+        Write-SnakeOptimizerKeyValue -Label "Saúde (Windows)" -Value $(switch ([string]$disk.HealthStatus) { "Healthy" { "boa" } "Warning" { "atenção" } "Unhealthy" { "ruim" } default { "não informada" } }) `
+            -Level $(switch ([string]$disk.HealthStatus) { "Healthy" { "Ok" } "Warning" { "Warn" } "Unhealthy" { "Bad" } default { "Normal" } })
+
+        $counter = $null
+        if ($admin) { try { $counter = $disk | Get-StorageReliabilityCounter -ErrorAction Stop } catch { } }
+        if ($counter) {
+            $wear = Get-SnakeOptimizerJsonValue -Object $counter -Name "Wear"
+            if ($null -ne $wear -and $media -ne "HDD" -and [int]$wear -ge 0 -and [int]$wear -le 100) {
+                $left = 100 - [int]$wear
+                if ($left -le 20) { $worn++ }
+                Write-SnakeOptimizerKeyValue -Label "Vida restante" -Value "$left% (usado: $([int]$wear)%)" -Level $(if ($left -le 10) { "Bad" } elseif ($left -le 30) { "Warn" } else { "Ok" })
+            }
+            $hours = Get-SnakeOptimizerJsonValue -Object $counter -Name "PowerOnHours"
+            if ($null -ne $hours -and [int64]$hours -gt 0) { Write-SnakeOptimizerKeyValue -Label "Horas ligado" -Value "$(Format-SnakeOptimizerNumber -Value ([int64]$hours) -Decimals 0) h (~$(Format-SnakeOptimizerNumber -Value ([int64]$hours / 24 / 365) -Decimals 1) anos)" }
+            $temperature = Get-SnakeOptimizerJsonValue -Object $counter -Name "Temperature"
+            if ($null -ne $temperature -and [int]$temperature -gt 0) { Write-SnakeOptimizerKeyValue -Label "Temperatura" -Value "$([int]$temperature) °C" -Level $(if ([int]$temperature -ge 70) { "Warn" } else { "Normal" }) }
+            $errors = Get-SnakeOptimizerJsonValue -Object $counter -Name "ReadErrorsUncorrected"
+            if ($null -ne $errors -and [int64]$errors -gt 0) { Write-SnakeOptimizerKeyValue -Label "Erros de leitura" -Value "$([int64]$errors) não corrigidos" -Level Bad }
+        }
+        elseif (-not $admin) { Write-SnakeOptimizerKeyValue -Label "Vida restante" -Value "abra como Administrador para ler" }
+
+        if ($format -ne "virtual") { Write-SnakeOptimizerKeyValue -Label "Para trocar" -Value (Get-SnakeOptimizerDiskReplacementTip -Format $format -Interface $interface -Media $media) }
+    }
+
+    Write-Host ""
+    if ($worn -gt 0) { Write-SnakeOptimizerStatus -Type Warning -Message "$(Format-SnakeOptimizerCount -Count $worn -One 'disco está' -Many 'discos estão') com pouca vida: faça backup e planeje a troca." }
+    Write-SnakeOptimizerStatus -Type Info -Message "Slots M.2 ou SATA livres o Windows não informa: confira no manual da placa ou do notebook (o modelo está em Inventário de memória RAM > Computador)."
+
+    $detail = Format-SnakeOptimizerCount -Count $disks.Count -One 'disco' -Many 'discos'
+    if ($worn -gt 0) { $detail += "; $(Format-SnakeOptimizerCount -Count $worn -One 'com pouca vida' -Many 'com pouca vida')" }
+    if ($unknown -gt 0) { $detail += "; $(Format-SnakeOptimizerCount -Count $unknown -One 'sem formato identificado' -Many 'sem formato identificado')" }
+    Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind $(if ($worn -gt 0) { "Warning" } else { "Ok" }) -Detail $detail)
+}
+
+
+# ---------------------------------------------------------------------------
 # CrystalDiskInfo e CrystalDiskMark
 # ---------------------------------------------------------------------------
 

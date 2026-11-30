@@ -8,6 +8,7 @@
     Common  = @(
         'Core',
         'Console',
+        'Service',
         'Notify',
         'Shortcuts',
         'Shell',

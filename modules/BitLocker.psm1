@@ -7,6 +7,9 @@
 #     só consegue mandar arquivos, nunca ver nem baixar os de outros PCs. Cada PC manda um .txt com o nome dele e a data.
 #     O link (e a senha do link, se houver) fica em %ProgramData%\SnakeOptimizer\cofre.json, cifrado pelo Windows (DPAPI
 #     da máquina) e só com Administradores e SYSTEM. Nunca no GitHub.
+#   - Sem link neste PC, a chave vai pelo serviço central (Service.psm1): o servidor da Snake Tech repassa ao cofre, e o
+#     link do cofre fica só no servidor. Um link configurado aqui (Área técnica ou instalação com SO_COFRE) tem
+#     preferência; "Desligar o envio" na Área técnica desliga os dois.
 #   - Arquivo: um .txt salvo onde a pessoa escolher (pendrive, pasta de rede).
 # A manutenção automática (tarefa "cofre-bitlocker") manda de novo só quando a chave muda (outra chave, outro disco).
 
@@ -42,7 +45,7 @@ function Unprotect-SnakeOptimizerVaultText {
 
 function Get-SnakeOptimizerBitLockerVaultConfig {
     # O cofre deste PC: Url e Password já decifrados, Enabled, LastSent (texto ISO) e Fingerprint (da última chave enviada).
-    $config = [PSCustomObject]@{ Enabled = $false; Url = ""; Password = ""; LastSent = ""; Fingerprint = "" }
+    $config = [PSCustomObject]@{ Enabled = $false; Url = ""; Password = ""; LastSent = ""; Fingerprint = ""; CentralOff = $false }
 
     try {
         $state = Read-SnakeOptimizerStateFile -Path (Get-SnakeOptimizerBitLockerVaultPath)
@@ -54,6 +57,7 @@ function Get-SnakeOptimizerBitLockerVaultConfig {
         $config.Password = Unprotect-SnakeOptimizerVaultText -Protected ([string](Get-SnakeOptimizerJsonValue -Object $document -Name "PasswordProtected" -Default ""))
         $config.LastSent = [string](Get-SnakeOptimizerJsonValue -Object $document -Name "LastSent" -Default "")
         $config.Fingerprint = [string](Get-SnakeOptimizerJsonValue -Object $document -Name "Fingerprint" -Default "")
+        $config.CentralOff = [bool](Get-SnakeOptimizerJsonValue -Object $document -Name "CentralOff" -Default $false)
     }
     catch {
         Write-Verbose "Cofre: $($_.Exception.Message)"
@@ -74,6 +78,7 @@ function Save-SnakeOptimizerBitLockerVaultConfig {
         PasswordProtected = (Protect-SnakeOptimizerVaultText -Text ([string]$Config.Password))
         LastSent          = [string]$Config.LastSent
         Fingerprint       = [string]$Config.Fingerprint
+        CentralOff        = [bool]$Config.CentralOff
     }
 
     Write-SnakeOptimizerStateJson -Path $path -InputObject $document
@@ -296,6 +301,31 @@ function Send-SnakeOptimizerNextcloudFile {
 }
 
 
+function Get-SnakeOptimizerBitLockerVaultMode {
+    <#
+    Para onde a chave vai: Local (o link do Nextcloud configurado neste PC), Central (sem link neste PC: o serviço central
+    da Snake Tech repassa ao cofre cujo link só o servidor conhece) ou Off (desligado na Área técnica).
+    #>
+    param ($Config = $null)
+
+    if ($null -eq $Config) { $Config = Get-SnakeOptimizerBitLockerVaultConfig }
+    if ($Config.Url) { return $(if ($Config.Enabled) { "Local" } else { "Off" }) }
+    if ($Config.CentralOff -or -not (Get-SnakeOptimizerServiceUrl)) { return "Off" }
+    return "Central"
+}
+
+
+function Send-SnakeOptimizerVaultFileCentral {
+    # O .txt pelo serviço central. Devolve Sent e Problem; nunca lança erro.
+    param ([Parameter(Mandatory)][string]$FileName, [Parameter(Mandatory)][string]$Text)
+
+    $bytes = (New-Object Text.UTF8Encoding $true).GetPreamble() + [Text.Encoding]::UTF8.GetBytes($Text)
+    $body = @{ pc = ([string]$env:COMPUTERNAME -replace '[^A-Za-z0-9._-]', '_'); arquivo = $FileName; conteudo_b64 = [Convert]::ToBase64String($bytes) }
+    $answer = Invoke-SnakeOptimizerService -Action cofre -Body $body -TimeoutSec 60
+    return [PSCustomObject]@{ Sent = $answer.Ok; Problem = $answer.Problem }
+}
+
+
 function Send-SnakeOptimizerBitLockerToVault {
     <#
     Manda as chaves para o cofre configurado e guarda quando e qual chave foi. -OnlyIfChanged (a manutenção
@@ -308,7 +338,8 @@ function Send-SnakeOptimizerBitLockerToVault {
 
     $config = Get-SnakeOptimizerBitLockerVaultConfig
 
-    if (-not $config.Enabled -or -not $config.Url) { return [PSCustomObject]@{ Kind = "Skipped"; Detail = "cofre não configurado neste PC" } }
+    $mode = Get-SnakeOptimizerBitLockerVaultMode -Config $config
+    if ($mode -eq "Off") { return [PSCustomObject]@{ Kind = "Skipped"; Detail = "cofre desligado neste PC" } }
 
     $withKeys = @($Volumes | Where-Object { @($_.Keys).Count -gt 0 })
     if ($withKeys.Count -eq 0) { return [PSCustomObject]@{ Kind = "Skipped"; Detail = "nenhuma unidade com chave de recuperação" } }
@@ -319,7 +350,9 @@ function Send-SnakeOptimizerBitLockerToVault {
         return [PSCustomObject]@{ Kind = "Skipped"; Detail = "a chave é a mesma já guardada no cofre" }
     }
 
-    $sent = Send-SnakeOptimizerNextcloudFile -Url $config.Url -Password $config.Password -FileName (Get-SnakeOptimizerBitLockerFileName) -Text (ConvertTo-SnakeOptimizerBitLockerKeyText -Volumes $withKeys)
+    $fileName = Get-SnakeOptimizerBitLockerFileName
+    $text = ConvertTo-SnakeOptimizerBitLockerKeyText -Volumes $withKeys
+    $sent = $(if ($mode -eq "Local") { Send-SnakeOptimizerNextcloudFile -Url $config.Url -Password $config.Password -FileName $fileName -Text $text } else { Send-SnakeOptimizerVaultFileCentral -FileName $fileName -Text $text })
 
     if (-not $sent.Sent) { return [PSCustomObject]@{ Kind = "Failed"; Detail = "não foi para o cofre: $($sent.Problem)" } }
 
@@ -399,19 +432,20 @@ function Show-SnakeOptimizerBitLockerKeys {
     }
 
     $vault = Get-SnakeOptimizerBitLockerVaultConfig
-    $vaultReady = ($vault.Enabled -and $vault.Url)
+    $vaultMode = Get-SnakeOptimizerBitLockerVaultMode -Config $vault
+    $vaultReady = ($vaultMode -ne "Off")
 
     if ($vaultReady) {
-        Write-SnakeOptimizerStatus -Type Info -Notice -Message "Cofre configurado; último envio deste PC: $(Format-SnakeOptimizerVaultLastSent -LastSent $vault.LastSent)."
+        $where = $(if ($vaultMode -eq "Central") { "pelo serviço central da Snake Tech" } else { "configurado neste PC" })
+        Write-SnakeOptimizerStatus -Type Info -Notice -Message "Cofre $where; último envio deste PC: $(Format-SnakeOptimizerVaultLastSent -LastSent $vault.LastSent)."
     }
     else {
         Write-SnakeOptimizerStatus -Type Info -Notice -Message "Guarde a chave fora deste PC: se o BitLocker pedir a chave, o PC não abre e uma cópia guardada nele não ajuda."
-        $why = $(if ($vault.Url) { "está desligado" } else { "não está configurado" })
-        Write-SnakeOptimizerStatus -Type Warning -Message "O cofre (Nextcloud) $why neste PC, então a chave não vai sozinha para lá. Para configurar: busque por ""cofre"" ou ""técnico"" na busca do SnakeOptimizer, abra a Área técnica e use a opção 9 (Cofre das chaves do BitLocker)."
+        Write-SnakeOptimizerStatus -Type Warning -Message "O cofre está desligado neste PC, então a chave não vai sozinha para lá. Para ligar: busque por ""cofre"" ou ""técnico"" na busca do SnakeOptimizer, abra a Área técnica e use a opção 9 (Cofre das chaves do BitLocker)."
     }
 
     $options = @()
-    if ($vaultReady) { $options += @{ Key = "C"; Label = "Enviar para o cofre"; Description = "Manda as chaves para a pasta do Nextcloud configurada na área técnica"; Accent = $true } }
+    if ($vaultReady) { $options += @{ Key = "C"; Label = "Enviar para o cofre"; Description = "Manda as chaves para o cofre (Nextcloud) da Snake Tech"; Accent = $true } }
     $options += @{ Key = "S"; Label = "Salvar em arquivo"; Description = "Um .txt na pasta que você escolher (pendrive, pasta de rede); não deixe no próprio PC"; Accent = (-not $vaultReady) }
     $options += @{ Key = "X"; Label = "Fechar"; Exit = $true }
 
@@ -482,8 +516,7 @@ function Invoke-SnakeOptimizerBitLockerAutoVault {
     Coleta silenciosa (o Atualizador, como SYSTEM, e a janela aberta como Administrador): só com o cofre ligado e só
     manda quando a chave é nova ou mudou. Não escreve nada na tela; devolve Kind (Ok, Skipped, Failed) e Detail.
     #>
-    $config = Get-SnakeOptimizerBitLockerVaultConfig
-    if (-not $config.Enabled -or -not $config.Url) { return [PSCustomObject]@{ Kind = "Skipped"; Detail = "cofre não configurado neste PC" } }
+    if ((Get-SnakeOptimizerBitLockerVaultMode) -eq "Off") { return [PSCustomObject]@{ Kind = "Skipped"; Detail = "cofre desligado neste PC" } }
 
     $read = Get-SnakeOptimizerBitLockerKeys
     if (-not $read.Available) { return [PSCustomObject]@{ Kind = "Skipped"; Detail = "BitLocker não disponível ($($read.Problem))" } }
@@ -527,8 +560,7 @@ function Start-SnakeOptimizerBitLockerAutoVault {
 
     try {
         if (-not (Test-SnakeOptimizerAdministrator)) { return $false }
-        $config = Get-SnakeOptimizerBitLockerVaultConfig
-        if (-not $config.Enabled -or -not $config.Url) { return $false }
+        if ((Get-SnakeOptimizerBitLockerVaultMode) -eq "Off") { return $false }
 
         $root = $ModuleRoot.Replace("'", "''")
         $script = "`$ErrorActionPreference = 'SilentlyContinue'; `$m = Import-PowerShellDataFile -LiteralPath (Join-Path '$root' 'Modules.psd1'); " +
@@ -554,17 +586,18 @@ function Invoke-SnakeOptimizerVaultSetup {
         $share = ConvertFrom-SnakeOptimizerNextcloudShareUrl -Url $config.Url
 
         Write-SnakeOptimizerSection -Title "Cofre das chaves do BitLocker"
-        Write-SnakeOptimizerKeyValue -Label "Envio" -Value $(if ($config.Enabled -and $config.Url) { "ligado" } else { "desligado" }) -LabelWidth 30
-        Write-SnakeOptimizerKeyValue -Label "Servidor" -Value $(if ($share) { $share.Base } else { "(não configurado)" }) -LabelWidth 30
+        $mode = Get-SnakeOptimizerBitLockerVaultMode -Config $config
+        Write-SnakeOptimizerKeyValue -Label "Envio" -Value $(switch ($mode) { "Local" { "ligado (link deste PC)" } "Central" { "ligado (serviço central)" } default { "desligado" } }) -LabelWidth 30
+        Write-SnakeOptimizerKeyValue -Label "Servidor" -Value $(if ($share) { $share.Base } else { "o do serviço central (sem link neste PC)" }) -LabelWidth 30
         Write-SnakeOptimizerKeyValue -Label "Senha do link" -Value $(if ($config.Password) { "guardada (cifrada neste PC)" } else { "(sem senha)" }) -LabelWidth 30
         Write-SnakeOptimizerKeyValue -Label "Último envio deste PC" -Value (Format-SnakeOptimizerVaultLastSent -LastSent $config.LastSent) -LabelWidth 30
         Write-Host ""
 
         $options = @(
-            @{ Key = "1"; Label = "Configurar o link do Nextcloud"; Description = "Link de uma pasta compartilhada com Solicitar arquivos (só envio)"; Accent = (-not $config.Url) },
-            @{ Key = "2"; Label = "Enviar a chave deste PC agora"; Description = "Testa o link mandando as chaves deste PC" },
-            @{ Key = "3"; Label = $(if ($config.Enabled) { "Desligar o envio" } else { "Ligar o envio" }); Description = "Com o envio ligado, a manutenção automática manda a chave quando ela muda" },
-            @{ Key = "4"; Label = "Apagar o cofre deste PC"; Description = "Tira o link e a senha deste PC" },
+            @{ Key = "1"; Label = "Configurar o link do Nextcloud"; Description = "Só se este PC deve usar outro cofre: sem link, a chave vai pelo serviço central" },
+            @{ Key = "2"; Label = "Enviar a chave deste PC agora"; Description = "Testa o cofre mandando as chaves deste PC" },
+            @{ Key = "3"; Label = $(if ($mode -ne "Off") { "Desligar o envio" } else { "Ligar o envio" }); Description = "Com o envio ligado, a manutenção automática manda a chave quando ela muda" },
+            @{ Key = "4"; Label = "Apagar o link deste PC"; Description = "Tira o link e a senha deste PC (volta para o serviço central)" },
             @{ Key = "X"; Label = "Voltar"; Exit = $true }
         )
 
@@ -590,7 +623,7 @@ function Invoke-SnakeOptimizerVaultSetup {
                     Write-SnakeOptimizerStatus -Type Success -Message "Cofre salvo. Use Enviar a chave deste PC agora para conferir."
                 }
                 "2" {
-                    if (-not $config.Url) { Write-SnakeOptimizerStatus -Type Warning -Message "Configure o link primeiro."; continue }
+                    if ($mode -eq "Off") { Write-SnakeOptimizerStatus -Type Warning -Message "O envio está desligado: ligue na opção 3."; continue }
 
                     $read = Get-SnakeOptimizerBitLockerKeys
                     if (-not $read.Available) { Write-SnakeOptimizerStatus -Type Warning -Message "Não foi possível ler o BitLocker: $($read.Problem)."; continue }
@@ -599,30 +632,30 @@ function Invoke-SnakeOptimizerVaultSetup {
 
                     if ($withKeys.Count -eq 0) {
                         # Sem chave neste PC, o teste manda um arquivo sem segredo nenhum, só para conferir o link.
-                        $test = Send-SnakeOptimizerNextcloudFile -Url $config.Url -Password $config.Password -FileName "$($env:COMPUTERNAME)_teste-do-cofre.txt" -Text "Teste do cofre do SnakeOptimizer em $env:COMPUTERNAME ($(Format-SnakeOptimizerDateTime -When (Get-Date))). Este PC não tem BitLocker."
+                        $testName = "$(([string]$env:COMPUTERNAME) -replace '[^A-Za-z0-9._-]', '_')_teste-do-cofre.txt"
+                        $testText = "Teste do cofre do SnakeOptimizer em $env:COMPUTERNAME ($(Format-SnakeOptimizerDateTime -When (Get-Date))). Este PC não tem BitLocker."
+                        $test = $(if ($mode -eq "Local") { Send-SnakeOptimizerNextcloudFile -Url $config.Url -Password $config.Password -FileName $testName -Text $testText } else { Send-SnakeOptimizerVaultFileCentral -FileName $testName -Text $testText })
                         if ($test.Sent) { Write-SnakeOptimizerStatus -Type Success -Message "Link funcionando (este PC não tem BitLocker; foi um arquivo de teste)." }
                         else { Write-SnakeOptimizerStatus -Type Error -Message "Não foi possível enviar: $($test.Problem)." }
                         continue
                     }
 
-                    $wasEnabled = $config.Enabled
-                    if (-not $wasEnabled) { $config.Enabled = $true; Save-SnakeOptimizerBitLockerVaultConfig -Config $config }
                     $sent = Send-SnakeOptimizerBitLockerToVault -Volumes $withKeys
-                    if (-not $wasEnabled) { $current = Get-SnakeOptimizerBitLockerVaultConfig; $current.Enabled = $false; Save-SnakeOptimizerBitLockerVaultConfig -Config $current }
 
                     if ($sent.Kind -eq "Ok") { Write-SnakeOptimizerStatus -Type Success -Message "Chave enviada. Confira o arquivo na pasta do Nextcloud." }
                     else { Write-SnakeOptimizerStatus -Type Error -Message "A chave $($sent.Detail)." }
                 }
                 "3" {
-                    $config.Enabled = -not [bool]$config.Enabled
+                    $turnOn = ($mode -eq "Off")
+                    if ($config.Url) { $config.Enabled = $turnOn } else { $config.CentralOff = -not $turnOn }
                     Save-SnakeOptimizerBitLockerVaultConfig -Config $config
-                    Write-SnakeOptimizerStatus -Type Success -Message $(if ($config.Enabled) { "Envio ligado." } else { "Envio desligado; o link continua guardado." })
+                    Write-SnakeOptimizerStatus -Type Success -Message $(if ($turnOn) { "Envio ligado." } elseif ($config.Url) { "Envio desligado; o link continua guardado." } else { "Envio desligado neste PC." })
                 }
                 "4" {
-                    if (Confirm-SnakeOptimizerAction "Apagar o cofre deste PC?" -DefaultKey N) {
+                    if (Confirm-SnakeOptimizerAction "Apagar o link do cofre deste PC?" -DefaultKey N) {
                         $path = Get-SnakeOptimizerBitLockerVaultPath
                         foreach ($file in @($path, "$path.bak")) { if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force } }
-                        Write-SnakeOptimizerStatus -Type Success -Message "Cofre apagado deste PC."
+                        Write-SnakeOptimizerStatus -Type Success -Message "Link apagado deste PC; a chave passa a ir pelo serviço central."
                     }
                 }
             }

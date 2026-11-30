@@ -678,6 +678,36 @@ function Send-SnakeOptimizerEmail {
 }
 
 
+function Send-SnakeOptimizerServiceEmail {
+    # O relatório pelo serviço central (o servidor manda para o técnico). Devolve Sent e Problem; nunca lança erro.
+    param ([Parameter(Mandatory)]$Report)
+
+    try {
+        $body = @{
+            pc      = ([string]$env:COMPUTERNAME -replace '[^A-Za-z0-9._-]', '_')
+            assunto = (Get-SnakeOptimizerEmailSubject -Report $Report)
+            html    = (ConvertTo-SnakeOptimizerEmailHtml -Report $Report)
+            texto   = (ConvertTo-SnakeOptimizerEmailText -Report $Report)
+        }
+
+        $file = [string]$Report.Attachment
+        if ($file -and (Test-Path -LiteralPath $file) -and (Get-Item -LiteralPath $file).Length -le 5MB) {
+            $name = ([IO.Path]::GetFileName($file)) -replace '[^\p{L}\p{N} ._()\-]', '_'
+            if ($name -match '\.(html?|txt|json)$') {
+                $body.anexo_nome = $name
+                $body.anexo_b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($file))
+            }
+        }
+
+        $answer = Invoke-SnakeOptimizerService -Action email -Body $body -TimeoutSec 60
+        return [PSCustomObject]@{ Sent = $answer.Ok; Problem = $answer.Problem }
+    }
+    catch {
+        return [PSCustomObject]@{ Sent = $false; Problem = $_.Exception.Message }
+    }
+}
+
+
 function Send-SnakeOptimizerRunEmail {
     <#
     O ponto de envio que o Otimizar, a manutenção automática e as ações avulsas chamam no fim. Respeita o que está ligado
@@ -688,7 +718,10 @@ function Send-SnakeOptimizerRunEmail {
 
     try {
         $config = Get-SnakeOptimizerEmailConfig
-        if (-not (Test-SnakeOptimizerEmailReady -Config $config)) { return }
+        # Sem SMTP neste PC, o relatório vai pelo serviço central (para o destinatário fixo de lá). Um SMTP configurado e
+        # desligado na Área técnica continua desligado.
+        $central = (-not $config.User -and -not $config.Password)
+        if (-not $central -and -not (Test-SnakeOptimizerEmailReady -Config $config)) { return }
 
         $wanted = switch ([string]$Report.Event) { "Optimize" { [bool]$config.Optimize } "Automatic" { [bool]$config.Automatic } "Standalone" { [bool]$config.Standalone } default { $false } }
         # Configurado, mas este tipo de execução não manda: diz por quê (sem isso, parecia que o envio tinha falhado
@@ -701,6 +734,13 @@ function Send-SnakeOptimizerRunEmail {
 
         if ([bool]$config.OnlyProblems -and [string]$Report.Kind -eq "Ok" -and -not $Report.Reboot -and @($Report.Attention).Count -eq 0) {
             Write-SnakeOptimizerStatus -Type Info -Notice -Message "Resumo por e-mail não enviado: está marcado para mandar só quando houver problema, e tudo deu certo."
+            return
+        }
+
+        if ($central) {
+            $sent = Send-SnakeOptimizerServiceEmail -Report $Report
+            if ($sent.Sent) { Write-SnakeOptimizerStatus -Type Info -Message "Resumo enviado por e-mail ao técnico." }
+            else { Write-SnakeOptimizerStatus -Type Info -Notice -Message "O resumo não foi por e-mail: $($sent.Problem)." }
             return
         }
 
