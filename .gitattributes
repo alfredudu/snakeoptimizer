@@ -13,5 +13,7 @@ Abrir-SnakeOptimizer.cmd -text
 
 # O ícone é binário: nenhuma conversão de quebra de linha.
 *.ico   binary
+# A DLL com o C# dos módulos (tools\Build-Native.ps1): o SHA-256 dela fica no Core.psm1, então nem um byte pode mudar.
+*.dll   binary
 
 LICENSE text eol=lf

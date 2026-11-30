@@ -1,7 +1,7 @@
 ﻿# Núcleo: ambiente, sessão, registro, log, formatação e execução de programas nativos.
 # Nada aqui desenha cabeçalhos ou faz perguntas; isso fica em Console.psm1.
 
-$script:SnakeOptimizerBuild = "1.9.29"
+$script:SnakeOptimizerBuild = "1.9.30"
 
 # A trava dos arquivos de estado (Invoke-SnakeOptimizerStateLock): uma por sessão do Windows.
 $script:SnakeOptimizerStateLockName = "Local\SnakeOptimizer.State"
@@ -21,6 +21,58 @@ $script:SnakeOptimizerLogMode = ""
 $script:SnakeOptimizerCriticalDiskBytes = 10GB
 $script:SnakeOptimizerLowDiskBytes = 20GB
 $script:SnakeOptimizerLowDiskPercent = 10
+
+
+# ---------------------------------------------------------------------------
+# Código C# pronto (native\SnakeOptimizer.Native.dll)
+# ---------------------------------------------------------------------------
+# Os módulos guardam pedaços de C# e os compilavam na hora (Add-Type, que chama o csc.exe). Antivírus com EDR barram
+# "PowerShell chamando compilador" por comportamento (o Kaspersky Next EDR, num cliente: a ação não começava). A DLL,
+# gerada por tools\Build-Native.ps1 a partir desses mesmos fontes, é carregada aqui, antes de qualquer outro módulo:
+# cada Add-Type confere se o tipo já existe e não compila nada. Sem a DLL, ou com outra que não a deste build, tudo
+# volta a ser compilado na hora, como antes.
+# Os dois valores abaixo são gravados por tools\Build-Native.ps1; não edite à mão.
+$script:SnakeOptimizerNativeSha256 = "D863AA91B363412A01A1E0B21BB3F5161634D11FD23DF599FCC31EF73DD635C0"
+$script:SnakeOptimizerNativeSourceSha256 = "CA41C6FCE75B841295A009A4523566B71974E33155AFEB1CD1D96F32072E68FA"
+
+function Import-SnakeOptimizerNative {
+    # Devolve se os tipos da DLL estão no processo. Lida a partir dos bytes (conferidos pelo SHA-256 deste build): o
+    # arquivo não fica preso (a atualização troca a pasta) e o que roda é exatamente o que foi conferido.
+    if ($PSVersionTable.PSEdition -eq "Core" -or -not $script:SnakeOptimizerNativeSha256) { return $false }
+
+    $domain = [System.AppDomain]::CurrentDomain
+
+    # Cada runspace (as ações, o monitor) importa o Core de novo; a DLL entra uma vez por processo.
+    [System.Threading.Monitor]::Enter($domain)
+
+    try {
+        foreach ($assembly in $domain.GetAssemblies()) {
+            if ($assembly.GetName().Name -eq "SnakeOptimizer.Native") { return $true }
+        }
+
+        $path = Join-Path (Split-Path -Parent $PSScriptRoot) "native\SnakeOptimizer.Native.dll"
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+
+        $bytes = [System.IO.File]::ReadAllBytes($path)
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+
+        try { $hash = ([BitConverter]::ToString($sha.ComputeHash($bytes))).Replace("-", "") }
+        finally { $sha.Dispose() }
+
+        if ($hash -ne $script:SnakeOptimizerNativeSha256) { return $false }
+
+        [void][System.Reflection.Assembly]::Load($bytes)
+        return $true
+    }
+    catch {
+        return $false
+    }
+    finally {
+        [System.Threading.Monitor]::Exit($domain)
+    }
+}
+
+[void](Import-SnakeOptimizerNative)
 
 
 # ---------------------------------------------------------------------------

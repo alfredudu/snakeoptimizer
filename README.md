@@ -190,6 +190,7 @@ Baixe/extraia a pasta inteira e abra **SnakeOptimizer.cmd** (janela) ou **SnakeO
 - **Permissões:** limpeza, reparo, atualização e ajustes alteram o sistema; nem tudo pode ser desfeito.
 - **Inicialização:** os lançadores usam `ExecutionPolicy Bypass` só no processo e desbloqueiam os arquivos baixados da pasta do app.
 - **Assinatura:** os scripts não são assinados. Para reduzir alertas do Defender/SmartScreen, assine com `tools\Sign-SnakeOptimizer.ps1` e um certificado de assinatura de código.
+- **Código C# pronto:** o C# dos módulos vem compilado em `native\SnakeOptimizer.Native.dll`, e o app não chama o compilador (`csc.exe`) enquanto roda; antivírus com EDR (Kaspersky Next EDR e afins) barravam isso. O `Core.psm1` só carrega a DLL se o SHA-256 bater com o deste build; sem ela, compila na hora como antes. Mudou algum C#? Rode `tools\Build-Native.ps1` (e `tools\Build-Native.ps1 -Check` confere se a DLL está em dia).
 - **Dados locais:** logs, relatórios e estado ficam em `%LOCALAPPDATA%\SnakeOptimizer`. Podem conter informações do computador.
 - **Backup antes de formatar:** não copia arquivos pessoais. Se incluir redes Wi-Fi, as senhas ficam em texto puro.
 

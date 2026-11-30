@@ -1,5 +1,9 @@
 # Histórico de mudanças do SnakeOptimizer
 
+## 1.9.30 — 30/11/2026
+
+- **Sem compilar nada no PC:** o C# dos módulos (a ponte da janela com as ações, o SMTP, a leitura do NVMe, as chamadas do Windows) vem pronto em `native\SnakeOptimizer.Native.dll`. Antes, cada abertura compilava esse código com o `csc.exe`, e antivírus com EDR (o Kaspersky Next EDR Optimum, num cliente) barravam por comportamento: a ação não começava ("Não é possível executar um programa... csc.exe"). A DLL é lida da pasta do app e só entra se o SHA-256 bater com o deste build; sem ela, tudo volta a ser compilado como antes. Também deixa a primeira ação começar mais rápido. Gerada por `tools\Build-Native.ps1`, a partir dos mesmos fontes dos módulos.
+
 ## 1.9.29 — 30/11/2026
 
 - **Um ícone só na bandeja:** a janela escondida (pelo X ou minimizada) não põe mais um segundo ícone igual ao do monitor; o clique no ícone do monitor já traz a janela de volta, e o menu dele ganha **Fechar a janela do SnakeOptimizer** enquanto ela está aberta. O ícone da janela só aparece no balão dela (somente enquanto o balão aparece, ou até a pessoa voltar quando a janela espera uma resposta) e quando o monitor não está aberto, para a janela nunca ficar sem caminho de volta.
