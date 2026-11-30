@@ -451,7 +451,10 @@ function Get-SnakeOptimizerNavigation {
             -Description "Baixa (na primeira vez) e abre o CrystalDiskInfo: o SMART e o estado de cada disco" -Command "Show-SnakeOptimizerCrystalDiskInfo"),
         (New-SnakeOptimizerNavItem -Id "tools.crystaldiskmark" -Label "CrystalDiskMark (velocidade do disco)" -Group "Disco" -Admin `
             -Keywords "crystaldiskmark crystal disk mark benchmark velocidade teste disco ssd hd hdd nvme leitura gravação lento" `
-            -Description "Baixa (na primeira vez) e abre o CrystalDiskMark: mede a leitura e a gravação do disco" -Command "Show-SnakeOptimizerCrystalDiskMark")
+            -Description "Baixa (na primeira vez) e abre o CrystalDiskMark: mede a leitura e a gravação do disco" -Command "Show-SnakeOptimizerCrystalDiskMark"),
+        (New-SnakeOptimizerNavItem -Id "tools.treesize" -Label "TreeSize (o que ocupa o disco)" -Group "Disco" -Admin `
+            -Keywords "treesize tree size espaço disco cheio pastas grandes arquivos grandes ocupando ocupa lotado tamanho pasta" `
+            -Description "Baixa (na primeira vez) e abre o TreeSize Free: as pastas do disco da maior para a menor, para achar o que ocupa espaço" -Command "Show-SnakeOptimizerTreeSize")
     )
 
     $pages += New-SnakeOptimizerNavPage -Id "app" -Title "Sobre o SnakeOptimizer" -Placement Footer `

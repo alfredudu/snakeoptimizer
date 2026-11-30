@@ -12,6 +12,8 @@ $script:SnakeOptimizerCrystalTools = @{
         Url    = "https://nextcloud.alfredoeduardo.eti.br/index.php/s/LABdo8AZGZjYr2j/download"
         Folder = "CrystalDiskInfo"
         Exe    = @{ x64 = "DiskInfo64.exe"; x86 = "DiskInfo32.exe"; arm64 = "DiskInfoA64.exe" }
+        Signer = 'CN=(CrystalMark Inc\.|Noriyuki Miyazaki)'
+        Publisher = "CrystalMark"
         Hint   = "Cada disco aparece com um estado: Bom (azul), Atenção (amarelo) ou Ruim (vermelho). Atenção ou Ruim: faça backup e planeje a troca."
     }
     Mark = @{
@@ -20,7 +22,19 @@ $script:SnakeOptimizerCrystalTools = @{
         Url    = "https://nextcloud.alfredoeduardo.eti.br/index.php/s/nAHSLmmbN2oMrc3/download"
         Folder = "CrystalDiskMark"
         Exe    = @{ x64 = "DiskMark64.exe"; x86 = "DiskMark32.exe"; arm64 = "DiskMarkA64.exe" }
+        Signer = 'CN=(CrystalMark Inc\.|Noriyuki Miyazaki)'
+        Publisher = "CrystalMark"
         Hint   = "Escolha a unidade e clique em All. Feche outros programas antes: o teste grava 1 GB no disco escolhido e apaga no fim. SEQ1M Q8T1 é a leitura e gravação em sequência (SSD NVMe: milhares de MB/s; SATA: perto de 500; HD: perto de 150)."
+    }
+    TreeSize = @{
+        Name      = "TreeSize Free"
+        Title     = "TreeSize (o que ocupa o disco)"
+        Url       = "https://nextcloud.alfredoeduardo.eti.br/index.php/s/2YkiBoqgReKPEej/download"
+        Folder    = "TreeSizeFree"
+        Exe       = @{ x64 = "TreeSizeFree.exe"; x86 = "TreeSizeFree.exe"; arm64 = "TreeSizeFree.exe" }
+        Signer    = 'CN=JAM Software GmbH'
+        Publisher = "JAM Software"
+        Hint      = "Escolha a unidade (C:) no alto: as pastas aparecem da maior para a menor; abra as maiores para achar o que ocupa espaço. Botão direito > Abrir no Explorador. Cuidado ao apagar por ali: pode ir direto, sem passar pela Lixeira."
     }
 }
 
@@ -539,16 +553,16 @@ function Show-SnakeOptimizerDiskIdentification {
 
 
 # ---------------------------------------------------------------------------
-# CrystalDiskInfo e CrystalDiskMark
+# CrystalDiskInfo, CrystalDiskMark e TreeSize Free (instaladores Inno Setup, mesmo esquema)
 # ---------------------------------------------------------------------------
 
 function Test-SnakeOptimizerCrystalSignature {
-    # A assinatura digital é válida e é da CrystalMark Inc. (ou do autor, Noriyuki Miyazaki, nas versões antigas)?
-    param ([Parameter(Mandatory)][string]$Path)
+    # A assinatura digital é válida e é de quem publica a ferramenta (CrystalMark, JAM Software)?
+    param ([Parameter(Mandatory)][string]$Path, [string]$Signer = 'CN=(CrystalMark Inc\.|Noriyuki Miyazaki)')
 
     try {
         $signature = Get-AuthenticodeSignature -FilePath $Path -ErrorAction Stop
-        return ($signature.Status -eq "Valid" -and [string]$signature.SignerCertificate.Subject -match 'CN=(CrystalMark Inc\.|Noriyuki Miyazaki)')
+        return ($signature.Status -eq "Valid" -and [string]$signature.SignerCertificate.Subject -match $Signer)
     }
     catch {
         return $false
@@ -557,14 +571,14 @@ function Test-SnakeOptimizerCrystalSignature {
 
 
 function Get-SnakeOptimizerCrystalToolFolder {
-    param ([Parameter(Mandatory)][ValidateSet("Info", "Mark")][string]$Tool)
+    param ([Parameter(Mandatory)][ValidateSet("Info", "Mark", "TreeSize")][string]$Tool)
     return (Join-Path $env:ProgramData "SnakeOptimizer\tools\$($script:SnakeOptimizerCrystalTools[$Tool].Folder)")
 }
 
 
 function Get-SnakeOptimizerCrystalToolExe {
     # O .exe já instalado (o da arquitetura deste Windows), com a assinatura conferida; vazio se não está no PC.
-    param ([Parameter(Mandatory)][ValidateSet("Info", "Mark")][string]$Tool)
+    param ([Parameter(Mandatory)][ValidateSet("Info", "Mark", "TreeSize")][string]$Tool)
 
     $info = $script:SnakeOptimizerCrystalTools[$Tool]
     $folder = Get-SnakeOptimizerCrystalToolFolder -Tool $Tool
@@ -572,7 +586,13 @@ function Get-SnakeOptimizerCrystalToolExe {
 
     foreach ($name in @($info.Exe[$arch], $info.Exe.x64, $info.Exe.x86) | Select-Object -Unique) {
         $path = Join-Path $folder $name
-        if ((Test-Path -LiteralPath $path) -and (Test-SnakeOptimizerCrystalSignature -Path $path)) { return $path }
+        if ((Test-Path -LiteralPath $path) -and (Test-SnakeOptimizerCrystalSignature -Path $path -Signer $info.Signer)) { return $path }
+    }
+
+    # O nome do .exe pode mudar entre versões: o primeiro .exe com o mesmo começo de nome, assinado pelo mesmo autor.
+    $stem = $info.Exe.x64.Substring(0, 4)
+    foreach ($candidate in @(Get-ChildItem -LiteralPath $folder -Filter "$stem*.exe" -File -ErrorAction SilentlyContinue)) {
+        if (Test-SnakeOptimizerCrystalSignature -Path $candidate.FullName -Signer $info.Signer) { return $candidate.FullName }
     }
 
     return ""
@@ -584,7 +604,7 @@ function Install-SnakeOptimizerCrystalTool {
     Baixa o instalador oficial do Nextcloud da Snake Tech, confere a assinatura e instala calado na pasta tools (sem
     atalhos na Área de Trabalho nem no Menu Iniciar). Devolve Path (o .exe, vazio se não deu) e Problem.
     #>
-    param ([Parameter(Mandatory)][ValidateSet("Info", "Mark")][string]$Tool)
+    param ([Parameter(Mandatory)][ValidateSet("Info", "Mark", "TreeSize")][string]$Tool)
 
     $info = $script:SnakeOptimizerCrystalTools[$Tool]
     $folder = Get-SnakeOptimizerCrystalToolFolder -Tool $Tool
@@ -599,8 +619,8 @@ function Install-SnakeOptimizerCrystalTool {
         $client.Headers.Add("User-Agent", "SnakeOptimizer")
         try { $client.DownloadFile($info.Url, $setup) } finally { $client.Dispose() }
 
-        if (-not (Test-SnakeOptimizerCrystalSignature -Path $setup)) {
-            return [PSCustomObject]@{ Path = ""; Problem = "a assinatura digital do instalador baixado não é a da CrystalMark; ele foi descartado sem rodar" }
+        if (-not (Test-SnakeOptimizerCrystalSignature -Path $setup -Signer $info.Signer)) {
+            return [PSCustomObject]@{ Path = ""; Problem = "a assinatura digital do instalador baixado não é a da $($info.Publisher); ele foi descartado sem rodar" }
         }
 
         # Inno Setup: /VERYSILENT sem janelas, /NOICONS sem atalhos, /TASKS="" sem as opções extras (ícone, iniciar com o Windows).
@@ -628,7 +648,7 @@ function Install-SnakeOptimizerCrystalTool {
 
 function Uninstall-SnakeOptimizerCrystalTool {
     # Tira o programa do PC pelo desinstalador dele (que também o tira de Programas e Recursos). Devolve Ok e Problem.
-    param ([Parameter(Mandatory)][ValidateSet("Info", "Mark")][string]$Tool)
+    param ([Parameter(Mandatory)][ValidateSet("Info", "Mark", "TreeSize")][string]$Tool)
 
     $info = $script:SnakeOptimizerCrystalTools[$Tool]
     $folder = Get-SnakeOptimizerCrystalToolFolder -Tool $Tool
@@ -653,8 +673,8 @@ function Uninstall-SnakeOptimizerCrystalTool {
 
 
 function Invoke-SnakeOptimizerCrystalTool {
-    # Abre o CrystalDiskInfo ou o CrystalDiskMark: na primeira vez baixa e instala; depois, abre ou remove do PC.
-    param ([Parameter(Mandatory)][ValidateSet("Info", "Mark")][string]$Tool)
+    # Abre o CrystalDiskInfo, o CrystalDiskMark ou o TreeSize: na primeira vez baixa e instala; depois, abre ou remove do PC.
+    param ([Parameter(Mandatory)][ValidateSet("Info", "Mark", "TreeSize")][string]$Tool)
 
     $info = $script:SnakeOptimizerCrystalTools[$Tool]
     Enter-SnakeOptimizerAction -Title $info.Title
@@ -710,7 +730,7 @@ function Invoke-SnakeOptimizerCrystalTool {
 
         $exe = $installed.Path
         $fresh = $true
-        Write-SnakeOptimizerStatus -Type Success -Message "$($info.Name) instalado em $(Split-Path $exe -Parent) (assinatura digital da CrystalMark conferida)."
+        Write-SnakeOptimizerStatus -Type Success -Message "$($info.Name) instalado em $(Split-Path $exe -Parent) (assinatura digital da $($info.Publisher) conferida)."
     }
 
     try {
@@ -732,6 +752,7 @@ function Invoke-SnakeOptimizerCrystalTool {
 
 function Show-SnakeOptimizerCrystalDiskInfo { Invoke-SnakeOptimizerCrystalTool -Tool Info }
 function Show-SnakeOptimizerCrystalDiskMark { Invoke-SnakeOptimizerCrystalTool -Tool Mark }
+function Show-SnakeOptimizerTreeSize { Invoke-SnakeOptimizerCrystalTool -Tool TreeSize }
 
 
 Export-ModuleMember -Function *

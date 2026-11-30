@@ -1,5 +1,9 @@
 # Histórico de mudanças do SnakeOptimizer
 
+## 1.9.27 — 30/11/2026
+
+- **TreeSize (o que ocupa o disco)** em Utilitários > Disco: na primeira vez, baixa o instalador oficial do TreeSize Free, confere a assinatura digital da JAM Software e instala calado em `%ProgramData%\SnakeOptimizer\tools`, sem atalhos; depois só abre. O mesmo item tira o programa do PC (**Remover do PC**).
+
 ## 1.9.26 — 29/11/2026
 
 - **Identificar os discos** (Utilitários > Disco): para cada disco, o formato físico (M.2 2230, 2242, 2280, 2,5", 3,5", mSATA, soldado), a interface e a geração (NVMe PCIe 3.0/4.0, SATA), com o grau de certeza e a fonte; a saúde, a **vida restante**, as horas ligado e a temperatura; e **o que comprar para trocar**. Primeiro a tabela `config\discos-regras.json`; o modelo que ela não conhece vai para o serviço central, que pesquisa na web e guarda a resposta para os próximos PCs. A pesquisa leva também o modelo do PC: quando o nome do disco não decide o tamanho, o manual do PC diz o que o slot aceita (**O slot deste PC aceita**), e a dica de troca usa isso. Em HD e disco USB não aparece mais a vida restante (o Windows dava 100% sem medir). Nos **Dell**, a tela mostra a **Service Tag** (lida da BIOS, sem programa da Dell) e a opção **D: Abrir a página da Dell**, com a configuração de fábrica da máquina; quando o tamanho do disco fica em aberto, ela aponta para lá.
