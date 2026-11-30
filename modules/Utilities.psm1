@@ -265,10 +265,12 @@ function Get-SnakeOptimizerDiskLookup {
         [Parameter(Mandatory)][string]$Model,
         [string]$Bus = "",
         [string]$Media = "",
-        [int]$SizeGb = 0
+        [int]$SizeGb = 0,
+        [string]$PcModel = ""
     )
 
     $key = ConvertTo-SnakeOptimizerDiskModelKey -Model $Model
+    $pcKey = ConvertTo-SnakeOptimizerDiskModelKey -Model $PcModel
     if ($key.Length -lt 2) { return [PSCustomObject]@{ Result = $null; Problem = "o Windows não informou o modelo" } }
 
     $rule = Find-SnakeOptimizerDiskRule -Model $key
@@ -284,32 +286,55 @@ function Get-SnakeOptimizerDiskLookup {
     }
     catch { }
 
-    if ($cache.ContainsKey($key)) {
-        $item = $cache[$key]
-        return [PSCustomObject]@{ Result = [PSCustomObject]@{ Format = [string]$item.Format; Interface = [string]$item.Interface; Generation = [string]$item.Generation; Confidence = [string]$item.Confidence; Note = [string]$item.Note; Source = [string]$item.Source; Origin = "pesquisa guardada neste PC" }; Problem = "" }
+    $cacheKey = $(if ($pcKey) { "$key|$pcKey" } else { $key })
+    if ($cache.ContainsKey($cacheKey)) {
+        $item = $cache[$cacheKey]
+        return [PSCustomObject]@{ Result = [PSCustomObject]@{ Format = [string]$item.Format; Interface = [string]$item.Interface; Generation = [string]$item.Generation; Confidence = [string]$item.Confidence; Note = [string]$item.Note; Source = [string]$item.Source; Slot = [string]$item.Slot; Origin = "pesquisa guardada neste PC" }; Problem = "" }
     }
 
     $busText = $(if ($Bus -in @("NVMe", "SATA", "SAS", "USB", "RAID", "ATA", "SCSI", "SD", "MMC")) { $Bus } else { "" })
     $mediaText = $(if ($Media -in @("SSD", "HDD", "SCM")) { $Media } else { "" })
-    $answer = Invoke-SnakeOptimizerService -Action disco -Body @{ modelo = $key; barramento = $busText; midia = $mediaText; tamanho_gb = $SizeGb } -TimeoutSec 180
+    $answer = Invoke-SnakeOptimizerService -Action disco -Body @{ modelo = $key; barramento = $busText; midia = $mediaText; tamanho_gb = $SizeGb; pc_modelo = $pcKey } -TimeoutSec 180
     if (-not $answer.Ok) { return [PSCustomObject]@{ Result = $null; Problem = $answer.Problem } }
 
     $data = $answer.Data
     $origin = switch ([string]$data.origem) { "tabela" { "tabela do serviço central" } "cache" { "pesquisa já feita (serviço central)" } default { "pesquisa na web (serviço central)" } }
     $result = [PSCustomObject]@{
         Format = [string]$data.formato; Interface = [string]$data.interface; Generation = [string]$data.geracao
-        Confidence = [string]$data.confianca; Note = [string]$data.observacao; Source = [string]$data.fonte; Origin = $origin
+        Confidence = [string]$data.confianca; Note = [string]$data.observacao; Source = [string]$data.fonte; Slot = [string](Get-SnakeOptimizerJsonValue -Object $data -Name "slot_do_pc" -Default ""); Origin = $origin
     }
 
-    if ([string]$data.origem -ne "tabela" -and $result.Format -and $result.Format -ne "desconhecido") {
+    if ([string]$data.origem -ne "tabela" -and (($result.Format -and $result.Format -ne "desconhecido") -or $result.Slot)) {
         try {
-            $cache[$key] = [PSCustomObject]@{ Format = $result.Format; Interface = $result.Interface; Generation = $result.Generation; Confidence = $result.Confidence; Note = $result.Note; Source = $result.Source }
+            $cache[$cacheKey] = [PSCustomObject]@{ Format = $result.Format; Interface = $result.Interface; Generation = $result.Generation; Confidence = $result.Confidence; Note = $result.Note; Source = $result.Source; Slot = $result.Slot }
             [IO.File]::WriteAllText($cachePath, ([PSCustomObject]$cache | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $false))
         }
         catch { }
     }
 
     return [PSCustomObject]@{ Result = $result; Problem = "" }
+}
+
+
+function Get-SnakeOptimizerPcModelText {
+    # "DELL INC. DELL G15 5520": fabricante e modelo do PC, para a pesquisa achar que disco cabe nele. Na Lenovo o Model
+    # é um código (20XW...); o nome comercial vem em Win32_ComputerSystemProduct.Version (ThinkPad E14 Gen 2).
+    $text = ""
+    try {
+        $computer = Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop | Select-Object -First 1
+        $maker = ([string]$computer.Manufacturer).Trim()
+        $model = ([string]$computer.Model).Trim()
+        if ($maker -match '(?i)lenovo') {
+            $version = ""
+            try { $version = ([string](Get-CimInstance -ClassName Win32_ComputerSystemProduct -ErrorAction Stop | Select-Object -First 1).Version).Trim() } catch { }
+            if ($version -and $version -notmatch '(?i)^(none|default)') { $model = "$version $model" }
+        }
+        $text = $(if ($model -like "*$maker*") { $model } else { "$maker $model" })
+    }
+    catch { }
+
+    if ($text -match '(?i)to be filled|system product name|default string|system manufacturer') { return "" }
+    return $text.Trim()
 }
 
 
@@ -360,6 +385,7 @@ function Show-SnakeOptimizerDiskIdentification {
         return
     }
 
+    $pcModel = Get-SnakeOptimizerPcModelText
     $laptop = $false
     try { $laptop = [bool](Test-SnakeOptimizerLaptop) } catch { }
     $admin = Test-SnakeOptimizerElevation
@@ -388,6 +414,7 @@ function Show-SnakeOptimizerDiskIdentification {
 
         # Formato físico.
         $format = ""
+        $slotTip = ""
         $interface = $(if ($bus -in @("NVMe", "SATA", "SAS")) { $bus } else { "" })
         if ($bus -eq "USB") {
             $format = "externo (USB)"
@@ -398,7 +425,7 @@ function Show-SnakeOptimizerDiskIdentification {
             $format = "virtual"
         }
         else {
-            $lookup = Get-SnakeOptimizerDiskLookup -Model $model -Bus $bus -Media $media -SizeGb $sizeGb
+            $lookup = Get-SnakeOptimizerDiskLookup -Model $model -Bus $bus -Media $media -SizeGb $sizeGb -PcModel $(if ($bus -ne "USB") { $pcModel } else { "" })
             $found = $lookup.Result
             if ($found -and $found.Format -and $found.Format -ne "desconhecido") {
                 $format = $found.Format
@@ -417,8 +444,10 @@ function Show-SnakeOptimizerDiskIdentification {
                 if ($found) {
                     if ($found.Interface -and $found.Interface -ne "desconhecido") { $interface = $found.Interface; Write-SnakeOptimizerKeyValue -Label "Interface" -Value $interface }
                     if ($found.Generation) { Write-SnakeOptimizerKeyValue -Label "Geração" -Value $found.Generation }
+                    if ($found.Slot) { Write-SnakeOptimizerKeyValue -Label "O slot deste PC aceita" -Value $found.Slot -Level Ok }
                     if ($found.Note) { Write-SnakeOptimizerKeyValue -Label "Observação" -Value $found.Note }
                     if ($found.Source) { Write-SnakeOptimizerKeyValue -Label "Fonte" -Value $found.Source }
+                    if ($found.Slot) { $slotTip = $found.Slot }
                 }
                 if ($lookup.Problem) { Write-SnakeOptimizerKeyValue -Label "Pesquisa" -Value $lookup.Problem }
             }
@@ -432,7 +461,7 @@ function Show-SnakeOptimizerDiskIdentification {
         if ($admin) { try { $counter = $disk | Get-StorageReliabilityCounter -ErrorAction Stop } catch { } }
         if ($counter) {
             $wear = Get-SnakeOptimizerJsonValue -Object $counter -Name "Wear"
-            if ($null -ne $wear -and $media -ne "HDD" -and [int]$wear -ge 0 -and [int]$wear -le 100) {
+            if ($null -ne $wear -and $media -eq "SSD" -and $bus -ne "USB" -and [int]$wear -ge 0 -and [int]$wear -le 100) {
                 $left = 100 - [int]$wear
                 if ($left -le 20) { $worn++ }
                 Write-SnakeOptimizerKeyValue -Label "Vida restante" -Value "$left% (usado: $([int]$wear)%)" -Level $(if ($left -le 10) { "Bad" } elseif ($left -le 30) { "Warn" } else { "Ok" })
@@ -446,7 +475,8 @@ function Show-SnakeOptimizerDiskIdentification {
         }
         elseif (-not $admin) { Write-SnakeOptimizerKeyValue -Label "Vida restante" -Value "abra como Administrador para ler" }
 
-        if ($format -ne "virtual") { Write-SnakeOptimizerKeyValue -Label "Para trocar" -Value (Get-SnakeOptimizerDiskReplacementTip -Format $format -Interface $interface -Media $media) }
+        if ($slotTip) { Write-SnakeOptimizerKeyValue -Label "Para trocar" -Value "Um disco que caiba no slot deste PC: $slotTip. Quando aceita mais de um comprimento, o 2280 tem mais opções e costuma sair mais barato (o 2230 precisa do parafuso na posição do 2230)." }
+        elseif ($format -ne "virtual") { Write-SnakeOptimizerKeyValue -Label "Para trocar" -Value (Get-SnakeOptimizerDiskReplacementTip -Format $format -Interface $interface -Media $media) }
     }
 
     Write-Host ""
