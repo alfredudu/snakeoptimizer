@@ -613,6 +613,8 @@ function Write-SnakeOptimizerActionSpace {
     $start = $script:SnakeOptimizerActionSpace
     if ($null -eq $start) { return }
     if ([bool](Get-SnakeOptimizerResultData -Result $Result -Name "MemoryOnly")) { return }
+    # Instalar ou remover um programa (os Utilitários) muda o espaço, mas não é limpeza: nem quadro, nem histórico, nem e-mail.
+    if ([bool](Get-SnakeOptimizerResultData -Result $Result -Name "NotCleanup")) { return }
     if ([string]$Result.Kind -eq "Skipped" -and [string]$Result.Detail -match "(?i)cancelad") { return }
 
     $after = Get-SnakeOptimizerSystemDriveSpace

@@ -739,7 +739,7 @@ function Invoke-SnakeOptimizerCrystalTool {
     Enter-SnakeOptimizerAction -Title $info.Title
 
     if (-not (Test-SnakeOptimizerElevation -Reason "Instalar e abrir o $($info.Name) exige privilégios de Administrador.")) {
-        Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Failed -Detail "requer Administrador")
+        Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Failed -Detail "requer Administrador" -Data @{ NotCleanup = $true })
         return
     }
 
@@ -763,7 +763,7 @@ function Invoke-SnakeOptimizerCrystalTool {
         )
 
         if ([string]::IsNullOrWhiteSpace($answer) -or $answer -eq "X") {
-            Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Skipped -Detail "nada feito")
+            Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Skipped -Detail "nada feito" -Data @{ NotCleanup = $true })
             return
         }
 
@@ -774,11 +774,11 @@ function Invoke-SnakeOptimizerCrystalTool {
 
             if ($removed.Ok) {
                 Write-SnakeOptimizerStatus -Type Success -Message "$($info.Name) removido do PC."
-                Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Ok -Detail "removido do PC")
+                Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Ok -Detail "removido do PC" -Data @{ NotCleanup = $true })
             }
             else {
                 Write-SnakeOptimizerStatus -Type Error -Message "Não foi possível remover: $($removed.Problem)."
-                Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Failed -Detail $removed.Problem)
+                Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Failed -Detail $removed.Problem -Data @{ NotCleanup = $true })
             }
             return
         }
@@ -791,7 +791,7 @@ function Invoke-SnakeOptimizerCrystalTool {
 
         if (-not $installed.Path) {
             Write-SnakeOptimizerStatus -Type Error -Message "Não foi possível instalar o $($info.Name): $($installed.Problem)."
-            Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Failed -Detail $installed.Problem)
+            Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Failed -Detail $installed.Problem -Data @{ NotCleanup = $true })
             return
         }
 
@@ -805,7 +805,7 @@ function Invoke-SnakeOptimizerCrystalTool {
     }
     catch {
         Write-SnakeOptimizerStatus -Type Error -Message "O $($info.Name) não abriu: $($_.Exception.Message)."
-        Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Failed -Detail "não abriu")
+        Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Failed -Detail "não abriu" -Data @{ NotCleanup = $true })
         return
     }
 
@@ -813,7 +813,7 @@ function Invoke-SnakeOptimizerCrystalTool {
     Write-SnakeOptimizerStatus -Type Info -Message $info.Hint
     if ($fresh) { Write-SnakeOptimizerStatus -Type Info -Message "Ele fica instalado (aparece em Aplicativos instalados e no Menu Iniciar). Para tirar, abra este item de novo e escolha Remover do PC." }
 
-    Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Ok -Detail $(if ($fresh) { "baixado, instalado e aberto" } else { "aberto" }))
+    Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Ok -Detail $(if ($fresh) { "baixado, instalado e aberto" } else { "aberto" }) -Data @{ NotCleanup = $true })
 }
 
 
