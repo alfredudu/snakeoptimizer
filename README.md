@@ -164,7 +164,7 @@ O repositório precisa ser **público** para o `irm` funcionar sem credencial. N
 - **Segurança:** estado da proteção e verificações do Windows Defender.
 - **Personalizar o Windows:** ajustes com opção de reversão.
 - **Histórico:** relatórios, mudanças, manutenção agendada e monitor na bandeja.
-- **Utilitários do técnico:** inventário de memória RAM (cada pente, slots livres para upgrade), **Identificar os discos** (formato M.2 2230/2242/2280, 2,5" ou 3,5", interface, geração, vida restante e o que comprar para trocar; pela tabela `config\discos-regras.json` e, para modelo que ela não conhece, pela pesquisa do serviço central) e o CrystalDiskInfo, o CrystalDiskMark e o TreeSize Free, baixados na primeira vez (instalador oficial, com a assinatura do fabricante conferida) para `%ProgramData%\SnakeOptimizer\tools`, sem atalhos; o próprio item remove do PC.
+- **Utilitários do técnico:** inventário de memória RAM (cada pente, slots livres para upgrade), **Identificar os discos** (formato M.2 2230/2242/2280, 2,5" ou 3,5", interface, geração, vida restante e o que comprar para trocar; pela tabela `config\discos-regras.json` e, para modelo que ela não conhece, pela pesquisa do serviço central) e o CrystalDiskInfo, o CrystalDiskMark e o TreeSize Free, baixados na primeira vez (instalador oficial, com a assinatura do fabricante conferida) e instalados do jeito normal (Arquivos de Programas e Menu Iniciar); se já estiverem no PC, o item só abre; o próprio item remove do PC.
 
 Algumas operações alteram configurações ou removem arquivos; confira as opções antes de executá-las.
 

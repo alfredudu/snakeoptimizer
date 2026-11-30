@@ -1,9 +1,9 @@
 ﻿# ---------------------------------------------------------------------------
-# Utilitários do técnico: inventário de memória RAM, CrystalDiskInfo e CrystalDiskMark
+# Utilitários do técnico: inventário de memória RAM, identificação dos discos, CrystalDiskInfo, CrystalDiskMark e TreeSize
 # ---------------------------------------------------------------------------
-# Os programas da Crystal Dew World (CrystalMark Inc.) vêm do Nextcloud da Snake Tech: o instalador oficial, conferido
-# pela assinatura digital antes de rodar. Ficam instalados em %ProgramData%\SnakeOptimizer\tools (sem atalhos), para as
-# próximas vezes; o próprio item tira do PC quando o técnico quiser.
+# Os programas de terceiros (CrystalMark, JAM Software) vêm do Nextcloud da Snake Tech: o instalador oficial, conferido
+# pela assinatura digital antes de rodar, instalado do jeito normal (Arquivos de Programas e Menu Iniciar); o próprio
+# item tira do PC quando o técnico quiser.
 
 $script:SnakeOptimizerCrystalTools = @{
     Info = @{
@@ -11,6 +11,9 @@ $script:SnakeOptimizerCrystalTools = @{
         Title  = "CrystalDiskInfo (saúde dos discos)"
         Url    = "https://nextcloud.alfredoeduardo.eti.br/index.php/s/LABdo8AZGZjYr2j/download"
         Folder = "CrystalDiskInfo"
+        Match  = '^CrystalDiskInfo'
+        Stem   = "DiskInfo"
+        Defaults = @("CrystalDiskInfo")
         Exe    = @{ x64 = "DiskInfo64.exe"; x86 = "DiskInfo32.exe"; arm64 = "DiskInfoA64.exe" }
         Signer = 'CN=(CrystalMark Inc\.|Noriyuki Miyazaki)'
         Publisher = "CrystalMark"
@@ -21,6 +24,9 @@ $script:SnakeOptimizerCrystalTools = @{
         Title  = "CrystalDiskMark (velocidade do disco)"
         Url    = "https://nextcloud.alfredoeduardo.eti.br/index.php/s/nAHSLmmbN2oMrc3/download"
         Folder = "CrystalDiskMark"
+        Match  = '^CrystalDiskMark'
+        Stem   = "DiskMark"
+        Defaults = @("CrystalDiskMark9", "CrystalDiskMark8", "CrystalDiskMark")
         Exe    = @{ x64 = "DiskMark64.exe"; x86 = "DiskMark32.exe"; arm64 = "DiskMarkA64.exe" }
         Signer = 'CN=(CrystalMark Inc\.|Noriyuki Miyazaki)'
         Publisher = "CrystalMark"
@@ -31,6 +37,9 @@ $script:SnakeOptimizerCrystalTools = @{
         Title     = "TreeSize (o que ocupa o disco)"
         Url       = "https://nextcloud.alfredoeduardo.eti.br/index.php/s/2YkiBoqgReKPEej/download"
         Folder    = "TreeSizeFree"
+        Match     = '^TreeSize'
+        Stem      = "TreeSize"
+        Defaults  = @("JAM Software\TreeSize Free", "JAM Software\TreeSize")
         Exe       = @{ x64 = "TreeSizeFree.exe"; x86 = "TreeSizeFree.exe"; arm64 = "TreeSizeFree.exe" }
         Signer    = 'CN=JAM Software GmbH'
         Publisher = "JAM Software"
@@ -555,6 +564,10 @@ function Show-SnakeOptimizerDiskIdentification {
 # ---------------------------------------------------------------------------
 # CrystalDiskInfo, CrystalDiskMark e TreeSize Free (instaladores Inno Setup, mesmo esquema)
 # ---------------------------------------------------------------------------
+# Instalação normal: em Arquivos de Programas, com atalho no Menu Iniciar, aparecendo em Aplicativos instalados. Antes
+# de baixar, procura o que já está no PC (instalado à mão, ou a versão paga do TreeSize) e abre esse. As versões até a
+# 1.9.27 instalavam escondido numa pasta interna (%ProgramData%\SnakeOptimizer\tools): o item tira essa cópia e instala
+# do jeito normal.
 
 function Test-SnakeOptimizerCrystalSignature {
     # A assinatura digital é válida e é de quem publica a ferramenta (CrystalMark, JAM Software)?
@@ -570,51 +583,87 @@ function Test-SnakeOptimizerCrystalSignature {
 }
 
 
-function Get-SnakeOptimizerCrystalToolFolder {
+function Get-SnakeOptimizerCrystalLegacyFolder {
+    # A pasta interna onde as versões até a 1.9.27 instalavam (sem atalho nem registro em Aplicativos instalados).
     param ([Parameter(Mandatory)][ValidateSet("Info", "Mark", "TreeSize")][string]$Tool)
     return (Join-Path $env:ProgramData "SnakeOptimizer\tools\$($script:SnakeOptimizerCrystalTools[$Tool].Folder)")
 }
 
 
-function Get-SnakeOptimizerCrystalToolExe {
-    # O .exe já instalado (o da arquitetura deste Windows), com a assinatura conferida; vazio se não está no PC.
-    param ([Parameter(Mandatory)][ValidateSet("Info", "Mark", "TreeSize")][string]$Tool)
+function Find-SnakeOptimizerToolExeIn {
+    # O .exe da ferramenta numa pasta (o da arquitetura deste Windows primeiro), com a assinatura conferida; vazio se não há.
+    param ([AllowEmptyString()][string]$Folder, [Parameter(Mandatory)]$Info)
 
-    $info = $script:SnakeOptimizerCrystalTools[$Tool]
-    $folder = Get-SnakeOptimizerCrystalToolFolder -Tool $Tool
+    if (-not $Folder -or -not (Test-Path -LiteralPath $Folder -PathType Container)) { return "" }
     $arch = $(if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64" -or $env:PROCESSOR_ARCHITEW6432 -eq "ARM64") { "arm64" } elseif ([Environment]::Is64BitOperatingSystem) { "x64" } else { "x86" })
 
-    foreach ($name in @($info.Exe[$arch], $info.Exe.x64, $info.Exe.x86) | Select-Object -Unique) {
-        $path = Join-Path $folder $name
-        if ((Test-Path -LiteralPath $path) -and (Test-SnakeOptimizerCrystalSignature -Path $path -Signer $info.Signer)) { return $path }
+    foreach ($name in @($Info.Exe[$arch], $Info.Exe.x64, $Info.Exe.x86) | Select-Object -Unique) {
+        $path = Join-Path $Folder $name
+        if ((Test-Path -LiteralPath $path) -and (Test-SnakeOptimizerCrystalSignature -Path $path -Signer $Info.Signer)) { return $path }
     }
 
-    # O nome do .exe pode mudar entre versões: o primeiro .exe com o mesmo começo de nome, assinado pelo mesmo autor.
-    $stem = $info.Exe.x64.Substring(0, 4)
-    foreach ($candidate in @(Get-ChildItem -LiteralPath $folder -Filter "$stem*.exe" -File -ErrorAction SilentlyContinue)) {
-        if (Test-SnakeOptimizerCrystalSignature -Path $candidate.FullName -Signer $info.Signer) { return $candidate.FullName }
+    # O nome muda entre versões (e o TreeSize pago é TreeSize.exe): o primeiro .exe com o mesmo começo, do mesmo autor.
+    foreach ($candidate in @(Get-ChildItem -LiteralPath $Folder -Filter "$($Info.Stem)*.exe" -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        if (Test-SnakeOptimizerCrystalSignature -Path $candidate.FullName -Signer $Info.Signer) { return $candidate.FullName }
     }
 
     return ""
 }
 
 
+function Get-SnakeOptimizerInstalledToolFolders {
+    # Onde o programa está instalado, pelo registro de Aplicativos instalados (64 e 32 bits) e pelas pastas de costume.
+    param ([Parameter(Mandatory)]$Info)
+
+    $folders = @()
+    foreach ($key in @("HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*")) {
+        foreach ($entry in @(Get-ItemProperty -Path $key -ErrorAction SilentlyContinue | Where-Object { [string]$_.DisplayName -match $Info.Match })) {
+            $location = ([string]$entry.InstallLocation).Trim().Trim('"')
+            if (-not $location -and $entry.DisplayIcon) {
+                $icon = ([string]$entry.DisplayIcon).Trim().Trim('"') -replace ',\s*-?\d+$', ''
+                if ($icon) { $location = Split-Path -Parent $icon }
+            }
+            if ($location) { $folders += $location }
+        }
+    }
+
+    foreach ($base in @($env:ProgramFiles, ${env:ProgramFiles(x86)}) | Where-Object { $_ }) {
+        foreach ($name in @($Info.Defaults)) { $folders += (Join-Path $base $name) }
+    }
+
+    return @($folders | Select-Object -Unique)
+}
+
+
+function Get-SnakeOptimizerCrystalToolExe {
+    # O .exe já instalado neste PC (do jeito normal), com a assinatura conferida; vazio se não está.
+    param ([Parameter(Mandatory)][ValidateSet("Info", "Mark", "TreeSize")][string]$Tool)
+
+    $info = $script:SnakeOptimizerCrystalTools[$Tool]
+    foreach ($folder in @(Get-SnakeOptimizerInstalledToolFolders -Info $info)) {
+        $exe = Find-SnakeOptimizerToolExeIn -Folder $folder -Info $info
+        if ($exe) { return $exe }
+    }
+    return ""
+}
+
+
 function Install-SnakeOptimizerCrystalTool {
     <#
-    Baixa o instalador oficial do Nextcloud da Snake Tech, confere a assinatura e instala calado na pasta tools (sem
-    atalhos na Área de Trabalho nem no Menu Iniciar). Devolve Path (o .exe, vazio se não deu) e Problem.
+    Baixa o instalador oficial do Nextcloud da Snake Tech, confere a assinatura e instala calado, do jeito normal
+    (Arquivos de Programas e atalho no Menu Iniciar, sem ícone na Área de Trabalho). Devolve Path (o .exe, vazio se não
+    deu) e Problem.
     #>
     param ([Parameter(Mandatory)][ValidateSet("Info", "Mark", "TreeSize")][string]$Tool)
 
     $info = $script:SnakeOptimizerCrystalTools[$Tool]
-    $folder = Get-SnakeOptimizerCrystalToolFolder -Tool $Tool
-    $work = Join-Path ([IO.Path]::GetTempPath()) ("so-crystal-" + [Guid]::NewGuid().ToString("N"))
+    $work = Join-Path ([IO.Path]::GetTempPath()) ("so-tool-" + [Guid]::NewGuid().ToString("N"))
 
     try {
         [void](New-Item -Path $work -ItemType Directory -Force)
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-        $setup = Join-Path $work "$($info.Name)-setup.exe"
+        $setup = Join-Path $work "$($info.Folder)-setup.exe"
         $client = New-Object System.Net.WebClient
         $client.Headers.Add("User-Agent", "SnakeOptimizer")
         try { $client.DownloadFile($info.Url, $setup) } finally { $client.Dispose() }
@@ -623,9 +672,9 @@ function Install-SnakeOptimizerCrystalTool {
             return [PSCustomObject]@{ Path = ""; Problem = "a assinatura digital do instalador baixado não é a da $($info.Publisher); ele foi descartado sem rodar" }
         }
 
-        # Inno Setup: /VERYSILENT sem janelas, /NOICONS sem atalhos, /TASKS="" sem as opções extras (ícone, iniciar com o Windows).
-        $arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOICONS /TASKS=`"`" /DIR=`"$folder`""
-        $process = Start-Process -FilePath $setup -ArgumentList $arguments -PassThru -WindowStyle Hidden
+        # Inno Setup: /VERYSILENT sem janelas e /TASKS="" sem as opções extras (ícone na Área de Trabalho, iniciar com o
+        # Windows). A pasta e o atalho do Menu Iniciar ficam os de costume do programa.
+        $process = Start-Process -FilePath $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /TASKS=`"`"" -PassThru -WindowStyle Hidden
         if (-not $process.WaitForExit(300000)) {
             try { $process.Kill() } catch { }
             return [PSCustomObject]@{ Path = ""; Problem = "o instalador não terminou em 5 minutos" }
@@ -633,7 +682,7 @@ function Install-SnakeOptimizerCrystalTool {
         if ($process.ExitCode -ne 0) { return [PSCustomObject]@{ Path = ""; Problem = "o instalador terminou com o código $($process.ExitCode)" } }
 
         $exe = Get-SnakeOptimizerCrystalToolExe -Tool $Tool
-        if (-not $exe) { return [PSCustomObject]@{ Path = ""; Problem = "o instalador rodou, mas o programa não apareceu em $folder" } }
+        if (-not $exe) { return [PSCustomObject]@{ Path = ""; Problem = "o instalador rodou, mas o programa não apareceu em Aplicativos instalados" } }
 
         return [PSCustomObject]@{ Path = $exe; Problem = "" }
     }
@@ -647,33 +696,43 @@ function Install-SnakeOptimizerCrystalTool {
 
 
 function Uninstall-SnakeOptimizerCrystalTool {
-    # Tira o programa do PC pelo desinstalador dele (que também o tira de Programas e Recursos). Devolve Ok e Problem.
-    param ([Parameter(Mandatory)][ValidateSet("Info", "Mark", "TreeSize")][string]$Tool)
+    <#
+    Tira o programa do PC pelo desinstalador dele (unins000.exe, que também o tira de Aplicativos instalados). -Folder:
+    a pasta onde ele está. A pasta interna antiga é apagada mesmo se sobrar algo; uma pasta de Arquivos de Programas, não
+    (o desinstalador é quem cuida dela). Devolve Ok e Problem.
+    #>
+    param (
+        [Parameter(Mandatory)][ValidateSet("Info", "Mark", "TreeSize")][string]$Tool,
+        [Parameter(Mandatory)][string]$Folder
+    )
 
     $info = $script:SnakeOptimizerCrystalTools[$Tool]
-    $folder = Get-SnakeOptimizerCrystalToolFolder -Tool $Tool
-    $prefix = $folder.TrimEnd('\') + '\'
+    $legacy = ($Folder.TrimEnd('\') -eq (Get-SnakeOptimizerCrystalLegacyFolder -Tool $Tool).TrimEnd('\'))
+    $prefix = $Folder.TrimEnd('\') + '\'
 
     $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase) })
     if ($running.Count -gt 0) { return [PSCustomObject]@{ Ok = $false; Problem = "o $($info.Name) está aberto; feche-o (também pelo ícone perto do relógio, se houver) e tente de novo" } }
 
-    $uninstaller = @(Get-ChildItem -LiteralPath $folder -Filter "unins*.exe" -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending) | Select-Object -First 1
+    $uninstaller = @(Get-ChildItem -LiteralPath $Folder -Filter "unins*.exe" -File -ErrorAction SilentlyContinue | Sort-Object Name -Descending) | Select-Object -First 1
     if ($uninstaller) {
         $process = Start-Process -FilePath $uninstaller.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -PassThru -WindowStyle Hidden
         [void]$process.WaitForExit(120000)
-        # O desinstalador do Inno se copia para a pasta temporária e termina antes de apagar tudo: espera a pasta sumir.
-        for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath (Join-Path $folder $uninstaller.Name)); $i++) { Start-Sleep -Milliseconds 500 }
+        # O desinstalador do Inno se copia para a pasta temporária e termina antes de apagar tudo: espera ele sumir.
+        for ($i = 0; $i -lt 30 -and (Test-Path -LiteralPath (Join-Path $Folder $uninstaller.Name)); $i++) { Start-Sleep -Milliseconds 500 }
+    }
+    elseif (-not $legacy) {
+        return [PSCustomObject]@{ Ok = $false; Problem = "não achei o desinstalador em $Folder; remova por Configurações > Aplicativos" }
     }
 
-    if (Test-Path -LiteralPath $folder) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue }
-    if (Test-Path -LiteralPath $folder) { return [PSCustomObject]@{ Ok = $false; Problem = "sobraram arquivos em $folder" } }
+    if ($legacy -and (Test-Path -LiteralPath $Folder)) { Remove-Item -LiteralPath $Folder -Recurse -Force -ErrorAction SilentlyContinue }
 
+    if (Find-SnakeOptimizerToolExeIn -Folder $Folder -Info $info) { return [PSCustomObject]@{ Ok = $false; Problem = "o programa continua em $Folder" } }
     return [PSCustomObject]@{ Ok = $true; Problem = "" }
 }
 
 
 function Invoke-SnakeOptimizerCrystalTool {
-    # Abre o CrystalDiskInfo, o CrystalDiskMark ou o TreeSize: na primeira vez baixa e instala; depois, abre ou remove do PC.
+    # Abre o CrystalDiskInfo, o CrystalDiskMark ou o TreeSize: se não está no PC, baixa e instala; se está, abre ou remove.
     param ([Parameter(Mandatory)][ValidateSet("Info", "Mark", "TreeSize")][string]$Tool)
 
     $info = $script:SnakeOptimizerCrystalTools[$Tool]
@@ -684,14 +743,22 @@ function Invoke-SnakeOptimizerCrystalTool {
         return
     }
 
+    # A cópia escondida das versões antigas sai antes: o programa passa a ficar instalado do jeito normal.
+    $legacy = Get-SnakeOptimizerCrystalLegacyFolder -Tool $Tool
+    if (Test-Path -LiteralPath $legacy) {
+        Write-SnakeOptimizerStatus -Type Running -Message "Tirando a cópia antiga do $($info.Name) da pasta interna do SnakeOptimizer..."
+        $old = Uninstall-SnakeOptimizerCrystalTool -Tool $Tool -Folder $legacy
+        if (-not $old.Ok) { Write-SnakeOptimizerStatus -Type Warning -Message "A cópia antiga não saiu toda: $($old.Problem)." }
+    }
+
     $exe = Get-SnakeOptimizerCrystalToolExe -Tool $Tool
     $fresh = $false
 
     if ($exe) {
-        Write-SnakeOptimizerStatus -Type Info -Notice -Message "O $($info.Name) já está neste PC (em $(Split-Path $exe -Parent))."
+        Write-SnakeOptimizerStatus -Type Info -Notice -Message "O $($info.Name) já está instalado neste PC (em $(Split-Path $exe -Parent))."
         $answer = Read-SnakeOptimizerChoice -Message $info.Name -DefaultKey "A" -Options @(
             @{ Key = "A"; Label = "Abrir"; Description = "Abre o $($info.Name)"; Accent = $true },
-            @{ Key = "R"; Label = "Remover do PC"; Description = "Desinstala e apaga a pasta; na próxima vez ele é baixado de novo" },
+            @{ Key = "R"; Label = "Remover do PC"; Description = "Desinstala (sai de Aplicativos instalados); na próxima vez ele é baixado de novo" },
             @{ Key = "X"; Label = "Fechar"; Exit = $true }
         )
 
@@ -702,7 +769,7 @@ function Invoke-SnakeOptimizerCrystalTool {
 
         if ($answer -eq "R") {
             Write-Progress -Activity $info.Title -Status "removendo"
-            $removed = Uninstall-SnakeOptimizerCrystalTool -Tool $Tool
+            $removed = Uninstall-SnakeOptimizerCrystalTool -Tool $Tool -Folder (Split-Path $exe -Parent)
             Write-Progress -Activity $info.Title -Completed
 
             if ($removed.Ok) {
@@ -723,14 +790,14 @@ function Invoke-SnakeOptimizerCrystalTool {
         Write-Progress -Activity $info.Title -Completed
 
         if (-not $installed.Path) {
-            Write-SnakeOptimizerStatus -Type Error -Message "Não foi possível preparar o $($info.Name): $($installed.Problem)."
+            Write-SnakeOptimizerStatus -Type Error -Message "Não foi possível instalar o $($info.Name): $($installed.Problem)."
             Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Failed -Detail $installed.Problem)
             return
         }
 
         $exe = $installed.Path
         $fresh = $true
-        Write-SnakeOptimizerStatus -Type Success -Message "$($info.Name) instalado em $(Split-Path $exe -Parent) (assinatura digital da $($info.Publisher) conferida)."
+        Write-SnakeOptimizerStatus -Type Success -Message "$($info.Name) instalado em $(Split-Path $exe -Parent), com atalho no Menu Iniciar (assinatura digital da $($info.Publisher) conferida)."
     }
 
     try {
@@ -744,7 +811,7 @@ function Invoke-SnakeOptimizerCrystalTool {
 
     Write-SnakeOptimizerStatus -Type Success -Message "$($info.Name) aberto."
     Write-SnakeOptimizerStatus -Type Info -Message $info.Hint
-    if ($fresh) { Write-SnakeOptimizerStatus -Type Info -Message "Ele fica no PC para as próximas vezes. Para tirar, abra este item de novo e escolha Remover do PC." }
+    if ($fresh) { Write-SnakeOptimizerStatus -Type Info -Message "Ele fica instalado (aparece em Aplicativos instalados e no Menu Iniciar). Para tirar, abra este item de novo e escolha Remover do PC." }
 
     Exit-SnakeOptimizerAction -Result (New-SnakeOptimizerResult -Kind Ok -Detail $(if ($fresh) { "baixado, instalado e aberto" } else { "aberto" }))
 }

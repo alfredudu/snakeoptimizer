@@ -1,5 +1,9 @@
 # Histórico de mudanças do SnakeOptimizer
 
+## 1.9.28 — 30/11/2026
+
+- **CrystalDiskInfo, CrystalDiskMark e TreeSize instalados do jeito normal:** em Arquivos de Programas, com atalho no Menu Iniciar e aparecendo em Aplicativos instalados (antes ficavam escondidos em `%ProgramData%\SnakeOptimizer\tools`). Antes de baixar, o item procura o programa já instalado no PC (à mão, ou a versão paga do TreeSize) e abre esse. A cópia escondida das versões anteriores é removida na primeira vez que o item é aberto.
+
 ## 1.9.27 — 30/11/2026
 
 - **TreeSize (o que ocupa o disco)** em Utilitários > Disco: na primeira vez, baixa o instalador oficial do TreeSize Free, confere a assinatura digital da JAM Software e instala calado em `%ProgramData%\SnakeOptimizer\tools`, sem atalhos; depois só abre. O mesmo item tira o programa do PC (**Remover do PC**).
