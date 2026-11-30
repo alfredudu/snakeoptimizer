@@ -338,6 +338,24 @@ function Get-SnakeOptimizerPcModelText {
 }
 
 
+function Get-SnakeOptimizerDellServiceTag {
+    <#
+    Nos Dell, a Service Tag é o número de série gravado na BIOS (não precisa de programa da Dell). Devolve $null fora
+    dos Dell; nos Dell, Tag (vazia quando a BIOS não trouxe um código válido) e Url (a página da máquina no suporte da
+    Dell, com a configuração de fábrica).
+    #>
+    try {
+        $maker = [string](Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop | Select-Object -First 1).Manufacturer
+        if ($maker -notmatch '(?i)\bdell\b|alienware') { return $null }
+        $serial = ([string](Get-CimInstance -ClassName Win32_BIOS -ErrorAction Stop | Select-Object -First 1).SerialNumber).Trim().ToUpperInvariant()
+    }
+    catch { return $null }
+
+    if ($serial -notmatch '^[A-Z0-9]{5,7}$') { return [PSCustomObject]@{ Tag = ""; Url = "" } }
+    return [PSCustomObject]@{ Tag = $serial; Url = "https://www.dell.com/support/home/pt-br/product-support/servicetag/$serial/overview" }
+}
+
+
 function Get-SnakeOptimizerDiskGuess {
     # Sem identificação pelo modelo: o que dá para dizer pelo barramento, pelo tipo e pelo gabinete.
     param ([string]$Bus, [string]$Media, [bool]$Laptop)
@@ -386,6 +404,7 @@ function Show-SnakeOptimizerDiskIdentification {
     }
 
     $pcModel = Get-SnakeOptimizerPcModelText
+    $dell = Get-SnakeOptimizerDellServiceTag
     $laptop = $false
     try { $laptop = [bool](Test-SnakeOptimizerLaptop) } catch { }
     $admin = Test-SnakeOptimizerElevation
@@ -393,6 +412,19 @@ function Show-SnakeOptimizerDiskIdentification {
     $unknown = 0
 
     Write-SnakeOptimizerStatus -Type Running -Message "Identificando $(Format-SnakeOptimizerCount -Count $disks.Count -One 'disco' -Many 'discos') (o modelo que a tabela não conhece é pesquisado no serviço central; pode levar até um minuto)..."
+
+    if ($pcModel -or $dell) {
+        Write-SnakeOptimizerSection -Title "Computador"
+        if ($pcModel) { Write-SnakeOptimizerKeyValue -Label "Modelo" -Value $pcModel }
+        if ($dell) {
+            if ($dell.Tag) {
+                Write-SnakeOptimizerKeyValue -Label "Service Tag (Dell)" -Value $dell.Tag -Level Ok
+                Write-SnakeOptimizerKeyValue -Label "Página da Dell" -Value $dell.Url
+            }
+            else { Write-SnakeOptimizerKeyValue -Label "Service Tag (Dell)" -Value "a BIOS não informou; está na etiqueta embaixo do notebook ou atrás do gabinete" -Level Warn }
+        }
+    }
+    $openDell = $false
 
     foreach ($disk in $disks) {
         $model = ([string]$disk.Model).Trim()
@@ -449,6 +481,10 @@ function Show-SnakeOptimizerDiskIdentification {
                     if ($found.Source) { Write-SnakeOptimizerKeyValue -Label "Fonte" -Value $found.Source }
                     if ($found.Slot) { $slotTip = $found.Slot }
                 }
+                if ($dell -and $dell.Tag) {
+                    Write-SnakeOptimizerKeyValue -Label "Na Dell" -Value "a página desta Service Tag ($($dell.Tag)) lista o SSD de fábrica, em geral com o tamanho (Especificações / Configuração original). Vale se o disco não foi trocado."
+                    $openDell = $true
+                }
                 if ($lookup.Problem) { Write-SnakeOptimizerKeyValue -Label "Pesquisa" -Value $lookup.Problem }
             }
         }
@@ -481,7 +517,19 @@ function Show-SnakeOptimizerDiskIdentification {
 
     Write-Host ""
     if ($worn -gt 0) { Write-SnakeOptimizerStatus -Type Warning -Message "$(Format-SnakeOptimizerCount -Count $worn -One 'disco está' -Many 'discos estão') com pouca vida: faça backup e planeje a troca." }
-    Write-SnakeOptimizerStatus -Type Info -Message "Slots M.2 ou SATA livres o Windows não informa: confira no manual da placa ou do notebook (o modelo está em Inventário de memória RAM > Computador)."
+    Write-SnakeOptimizerStatus -Type Info -Message "Slots M.2 ou SATA livres o Windows não informa: confira no manual da placa ou do notebook$(if ($pcModel) { " ($pcModel)" })."
+
+    if ($dell -and $dell.Tag) {
+        $options = @(
+            @{ Key = "D"; Label = "Abrir a página da Dell"; Description = "Suporte da Dell desta Service Tag ($($dell.Tag)): configuração de fábrica, garantia e drivers"; Accent = $openDell },
+            @{ Key = "X"; Label = "Fechar"; Exit = $true }
+        )
+        $answer = Read-SnakeOptimizerChoice -Message "Página da Dell" -Options $options -DefaultKey "X"
+        if ($answer -eq "D") {
+            try { Start-Process $dell.Url; Write-SnakeOptimizerStatus -Type Info -Message "Página da Dell aberta no navegador." }
+            catch { Write-SnakeOptimizerStatus -Type Warning -Message "Não deu para abrir o navegador: $($_.Exception.Message). Endereço: $($dell.Url)" }
+        }
+    }
 
     $detail = Format-SnakeOptimizerCount -Count $disks.Count -One 'disco' -Many 'discos'
     if ($worn -gt 0) { $detail += "; $(Format-SnakeOptimizerCount -Count $worn -One 'com pouca vida' -Many 'com pouca vida')" }
