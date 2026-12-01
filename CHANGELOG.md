@@ -1,5 +1,9 @@
 # Histórico de mudanças do SnakeOptimizer
 
+## 1.9.31 — 01/12/2026
+
+- **Cofre do BitLocker não envia a mesma chave duas vezes:** na tela "Chave de recuperação do BitLocker", clicar em "Enviar para o cofre" com uma chave que já está lá (enviada agora ou numa vez anterior) não manda de novo — antes, cada clique subia o arquivo outra vez e aparecia "Chave enviada para o cofre" repetido. Depois de enviar, a tela mostra "Último envio deste PC: agora" (o aviso do topo é escrito antes do envio e por isso ainda podia dizer "nunca").
+
 ## 1.9.30 — 30/11/2026
 
 - **Sem compilar nada no PC:** o C# dos módulos (a ponte da janela com as ações, o SMTP, a leitura do NVMe, as chamadas do Windows) vem pronto em `native\SnakeOptimizer.Native.dll`. Antes, cada abertura compilava esse código com o `csc.exe`, e antivírus com EDR (o Kaspersky Next EDR Optimum, num cliente) barravam por comportamento: a ação não começava ("Não é possível executar um programa... csc.exe"). A DLL é lida da pasta do app e só entra se o SHA-256 bater com o deste build; sem ela, tudo volta a ser compilado como antes. Também deixa a primeira ação começar mais rápido. Gerada por `tools\Build-Native.ps1`, a partir dos mesmos fontes dos módulos.

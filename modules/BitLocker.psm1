@@ -450,17 +450,31 @@ function Show-SnakeOptimizerBitLockerKeys {
     $options += @{ Key = "X"; Label = "Fechar"; Exit = $true }
 
     $done = @()
+    # A chave não muda enquanto a tela está aberta: um resumo dela (o mesmo que o envio guarda) diz se ela já está no
+    # cofre, para um segundo clique em "Enviar" não mandar a mesma chave de novo (o que duplicava o arquivo no cofre).
+    $fingerprintNow = Get-SnakeOptimizerBitLockerFingerprint -Volumes $withKeys
+    $sentFingerprint = $(if ($vault.Fingerprint -eq $fingerprintNow -and -not [string]::IsNullOrWhiteSpace($vault.LastSent)) { $fingerprintNow } else { "" })
 
     while ($true) {
         $answer = Read-SnakeOptimizerChoice -Message "Guardar a chave" -Options $options -DefaultKey "X"
         if ([string]::IsNullOrWhiteSpace($answer) -or $answer -eq "X") { break }
 
         if ($answer -eq "C") {
+            if ($sentFingerprint -eq $fingerprintNow) {
+                Write-SnakeOptimizerStatus -Type Info -Message "Esta chave já está no cofre; não enviei de novo. Para guardar outra cópia, use ""Salvar em arquivo""."
+                continue
+            }
+
             Write-Progress -Activity $title -Status "enviando para o cofre"
             $sent = Send-SnakeOptimizerBitLockerToVault -Volumes $withKeys
             Write-Progress -Activity $title -Completed
 
-            if ($sent.Kind -eq "Ok") { Write-SnakeOptimizerStatus -Type Success -Message "Chave enviada para o cofre."; $done += "enviada ao cofre" }
+            if ($sent.Kind -eq "Ok") {
+                Write-SnakeOptimizerStatus -Type Success -Message "Chave enviada para o cofre."
+                Write-SnakeOptimizerStatus -Type Info -Message "Último envio deste PC: agora."
+                $done += "enviada ao cofre"
+                $sentFingerprint = $fingerprintNow
+            }
             else { Write-SnakeOptimizerStatus -Type Error -Message "A chave $($sent.Detail)." }
         }
         elseif ($answer -eq "S") {
