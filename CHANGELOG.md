@@ -1,5 +1,9 @@
 # Histórico de mudanças do SnakeOptimizer
 
+## 1.9.32 — 10/12/2026
+
+- **Ícone da bandeja de pasta apagada não fica mais avisando à toa:** um monitor aberto a partir de uma cópia que foi apagada (pasta temporária, limpeza que levou só parte dos arquivos) seguia mostrando avisos — "drivers desatualizados", por exemplo — e o clique no aviso dava "A pasta do SnakeOptimizer mudou de lugar ou foi apagada". Agora o clique abre a janela da cópia instalada (`%ProgramData%`) ou, sem ela, a do usuário (`%LOCALAPPDATA%`); sem nenhuma cópia no PC, o ícone explica uma vez e fecha. A pasta também passa a contar como apagada quando falta o script da janela, não só o do monitor.
+
 ## 1.9.31 — 01/12/2026
 
 - **Cofre do BitLocker não envia a mesma chave duas vezes:** na tela "Chave de recuperação do BitLocker", clicar em "Enviar para o cofre" com uma chave que já está lá (enviada agora ou numa vez anterior) não manda de novo — antes, cada clique subia o arquivo outra vez e aparecia "Chave enviada para o cofre" repetido. Depois de enviar, a tela mostra "Último envio deste PC: agora" (o aviso do topo é escrito antes do envio e por isso ainda podia dizer "nunca").

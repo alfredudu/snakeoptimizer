@@ -101,16 +101,23 @@ function Open-AgentWindow {
     # tarefa \SnakeOptimizer\Monitor), em vez de só avisar.
     if (-not (Test-Path -LiteralPath $gui -PathType Leaf)) {
         $installed = Join-Path $env:ProgramData "SnakeOptimizer\app\SnakeOptimizer.Gui.ps1"
+        # A cópia do usuário (o launcher sem Administrador baixa para %LOCALAPPDATA%).
+        $userCopy = Join-Path $env:LOCALAPPDATA "SnakeOptimizer\app\SnakeOptimizer.Gui.ps1"
 
         if ($installed -ne $gui -and (Test-Path -LiteralPath $installed -PathType Leaf)) {
             $gui = $installed
             $script:Relocate = $true
         }
+        elseif ($userCopy -ne $gui -and (Test-Path -LiteralPath $userCopy -PathType Leaf)) {
+            # Abre a janela de lá; sem tarefa de monitor para trocar, este ícone fecha logo em seguida (pasta apagada).
+            $gui = $userCopy
+        }
     }
 
     if (-not (Test-Path -LiteralPath $gui -PathType Leaf)) {
-        $script:LastAction = $null
-        $script:Notify.ShowBalloonTip(8000, "SnakeOptimizer", "A pasta do SnakeOptimizer mudou de lugar ou foi apagada. Abra o SnakeOptimizer na pasta nova e ligue o monitor em Sobre o SnakeOptimizer > Monitor na bandeja.", [System.Windows.Forms.ToolTipIcon]::Warning)
+        # Nenhuma cópia do SnakeOptimizer no PC: este ícone é de uma pasta apagada. Avisar a cada clique não resolve nada;
+        # ele explica uma vez e fecha (e tira a entrada de início que apontava para cá).
+        Stop-AgentFolderGone
         return
     }
 
@@ -218,8 +225,18 @@ function Stop-AgentIfFolderGone {
     ícone, e o aviso com ele). Uma entrada que já aponta para outra pasta (o monitor ligado de novo pela pasta nova) fica
     como está. Devolve se vai fechar.
     #>
-    if (Test-Path -LiteralPath $PSCommandPath -PathType Leaf) { return $false }
+    # A pasta conta como apagada quando falta este script ou o da janela (uma limpeza que levou só parte dos arquivos
+    # deixava o ícone vivo, e cada clique num aviso dava "a pasta mudou de lugar").
+    if ((Test-Path -LiteralPath $PSCommandPath -PathType Leaf) -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot "SnakeOptimizer.Gui.ps1") -PathType Leaf)) { return $false }
 
+    Stop-AgentFolderGone
+    return $true
+}
+
+
+function Stop-AgentFolderGone {
+    # Avisa uma vez e fecha o ícone alguns segundos depois (fechar na hora tiraria o aviso junto).
+    if ($script:Closing) { return }
     $script:Closing = $true
 
     try {
@@ -230,14 +247,12 @@ function Stop-AgentIfFolderGone {
     }
 
     $script:LastAction = $null
-    $script:Notify.ShowBalloonTip(8000, "SnakeOptimizer", "A pasta do SnakeOptimizer mudou de lugar ou foi apagada, e o monitor vai fechar. Para ligá-lo de novo, abra o SnakeOptimizer na pasta nova e use Sobre o SnakeOptimizer > Monitor na bandeja.", [System.Windows.Forms.ToolTipIcon]::Warning)
+    $script:Notify.ShowBalloonTip(8000, "SnakeOptimizer", "Este ícone era de uma cópia do SnakeOptimizer que foi apagada, e vai fechar. Para ter o monitor sempre, instale no PC: SnakeOptimizer > Sobre > Instalação no PC.", [System.Windows.Forms.ToolTipIcon]::Info)
 
     $script:ExitTimer = New-Object System.Windows.Forms.Timer
     $script:ExitTimer.Interval = 8000
     $script:ExitTimer.Add_Tick({ $script:ExitTimer.Stop(); [System.Windows.Forms.Application]::Exit() })
     $script:ExitTimer.Start()
-
-    return $true
 }
 
 
