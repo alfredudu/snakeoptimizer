@@ -437,7 +437,7 @@ function Invoke-SnakeOptimizerUnlockDelete {
             }
             else {
                 $outcome = Remove-SnakeOptimizerLockedPath -Path $Path -Ask
-                $freed = [int64][Math]::Max(0, $size - (Get-SnakeOptimizerTreeSize -Path $Path))
+                $freed = [Math]::Max([int64]0, [int64]$size - [int64](Get-SnakeOptimizerTreeSize -Path $Path))
                 $freedText = Format-SnakeOptimizerBytes -Bytes $freed -ZeroText "0 B"
 
                 if ($outcome.Closed.Count -gt 0) { Write-SnakeOptimizerStatus -Type Info -Message "Programas fechados: $(Join-SnakeOptimizerList -Items @($outcome.Closed))." }
@@ -694,7 +694,7 @@ function Invoke-SnakeOptimizerUserProfileCleanup {
                 }
 
                 $left = Get-SnakeOptimizerTreeSize -Path $entry.Folder
-                $freed += [int64][Math]::Max(0, [int64]$entry.Size - $left)
+                $freed += [Math]::Max([int64]0, [int64]$entry.Size - [int64]$left)
 
                 if ($null -ne $outcome) {
                     if ($outcome.Closed.Count -gt 0) { Write-SnakeOptimizerStatus -Type Info -Message "Programas fechados: $(Join-SnakeOptimizerList -Items @($outcome.Closed))." }

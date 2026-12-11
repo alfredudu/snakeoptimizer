@@ -3065,7 +3065,7 @@ function Remove-SnakeOptimizerStubbornFolder {
         }
     }
 
-    return [int64][Math]::Max(0, $before - (Get-SnakeOptimizerTreeSize -Path $Path))
+    return [Math]::Max([int64]0, [int64]$before - [int64](Get-SnakeOptimizerTreeSize -Path $Path))
 }
 
 

@@ -1,5 +1,9 @@
 # Histórico de mudanças do SnakeOptimizer
 
+## 1.9.33 — 11/12/2026
+
+- **Limpar perfis de usuário não falha mais em perfil grande:** com um perfil de mais de ~2 GB, a conta do espaço liberado estourava e a ação terminava em "Não foi concluído" ("Não é possível converter... para o tipo System.Int32: Valor era muito grande"), depois de minutos de trabalho. A conta passa a usar números de 64 bits. O mesmo ajuste vale para a medição do espaço liberado na limpeza de pastas.
+
 ## 1.9.32 — 10/12/2026
 
 - **Ícone da bandeja de pasta apagada não fica mais avisando à toa:** um monitor aberto a partir de uma cópia que foi apagada (pasta temporária, limpeza que levou só parte dos arquivos) seguia mostrando avisos — "drivers desatualizados", por exemplo — e o clique no aviso dava "A pasta do SnakeOptimizer mudou de lugar ou foi apagada". Agora o clique abre a janela da cópia instalada (`%ProgramData%`) ou, sem ela, a do usuário (`%LOCALAPPDATA%`); sem nenhuma cópia no PC, o ícone explica uma vez e fecha. A pasta também passa a contar como apagada quando falta o script da janela, não só o do monitor.
