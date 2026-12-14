@@ -1,5 +1,9 @@
 # Histórico de mudanças do SnakeOptimizer
 
+## 1.9.34 — 14/12/2026
+
+- **Pacote do PC só com o que o app usa:** o .zip que o launcher baixa deixa de trazer a pasta `tools` (scripts de RMM, assinatura, senha técnica e o gerador da DLL) e o `Abrir-SnakeOptimizer.cmd`. Nada disso roda no PC do cliente, e antivírus com detecção heurística marcavam esses arquivos dentro de `%ProgramData%\SnakeOptimizer\app` e das pastas temporárias. Tudo continua no repositório: o `.cmd` segue baixável pelo link do README e os scripts de RMM seguem para colar no RMM.
+
 ## 1.9.33 — 11/12/2026
 
 - **Limpar perfis de usuário não falha mais em perfil grande:** com um perfil de mais de ~2 GB, a conta do espaço liberado estourava e a ação terminava em "Não foi concluído" ("Não é possível converter... para o tipo System.Int32: Valor era muito grande"), depois de minutos de trabalho. A conta passa a usar números de 64 bits. O mesmo ajuste vale para a medição do espaço liberado na limpeza de pastas.

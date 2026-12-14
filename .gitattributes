@@ -17,3 +17,8 @@ Abrir-SnakeOptimizer.cmd -text
 *.dll   binary
 
 LICENSE text eol=lf
+
+# Fora do pacote que o launcher baixa (o .zip do GitHub): ferramentas do técnico e do desenvolvedor, que o app no PC
+# não usa. Continuam no repositório (o Abrir-SnakeOptimizer.cmd é baixado pelo link "raw", que não passa pelo .zip).
+tools/                   export-ignore
+Abrir-SnakeOptimizer.cmd export-ignore
