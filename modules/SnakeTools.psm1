@@ -1640,8 +1640,32 @@ function Get-SnakeOptimizerAutoHistory {
     $path = Get-SnakeOptimizerAutoHistoryPath
     if (-not (Test-Path -LiteralPath $path)) { return @() }
 
-    try { return @(Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json) }
+    try { $parsed = Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json }
     catch { return @() }
+
+    # No Windows PowerShell 5.1 o ConvertFrom-Json devolve a lista inteira como UM objeto; versões até a 1.9.34 não
+    # desfaziam isso: a tela quebrava com duas execuções ou mais ("System.Object[]" para "System.Int32") e cada execução
+    # nova gravava a lista antiga aninhada ({"value": [...], "Count": n}). Aqui tudo vira uma lista simples de novo.
+    $entries = New-Object System.Collections.Generic.List[object]
+    $pending = New-Object System.Collections.Generic.Stack[object]
+    $pending.Push($parsed)
+
+    while ($pending.Count -gt 0) {
+        $item = $pending.Pop()
+        if ($null -eq $item) { continue }
+
+        if ($item -is [System.Array]) {
+            for ($i = $item.Count - 1; $i -ge 0; $i--) { $pending.Push($item[$i]) }
+        }
+        elseif ($null -ne $item.PSObject.Properties["At"]) {
+            $entries.Add($item)
+        }
+        elseif ($null -ne $item.PSObject.Properties["value"]) {
+            $pending.Push($item.value)
+        }
+    }
+
+    return $entries.ToArray()
 }
 
 

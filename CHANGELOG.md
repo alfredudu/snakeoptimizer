@@ -1,5 +1,9 @@
 # Histórico de mudanças do SnakeOptimizer
 
+## 1.9.35 — 14/12/2026
+
+- **Tela "Manutenção automática" volta a abrir com histórico:** com duas execuções automáticas (ou do RMM) ou mais no PC, a tela parava em "Não foi concluído" ("Não é possível converter o valor System.Object[]... no tipo System.Int32"), logo em "Últimas execuções". No Windows PowerShell 5.1 a leitura do histórico vinha como um item só, e cada execução nova ainda gravava a lista antiga aninhada dentro da nova. A leitura agora desfaz isso, inclusive nos históricos já gravados assim, e a próxima execução regrava o arquivo certo. O agendamento em si não foi afetado: as tarefas continuavam rodando.
+
 ## 1.9.34 — 14/12/2026
 
 - **Pacote do PC só com o que o app usa:** o .zip que o launcher baixa deixa de trazer a pasta `tools` (scripts de RMM, assinatura, senha técnica e o gerador da DLL) e o `Abrir-SnakeOptimizer.cmd`. Nada disso roda no PC do cliente, e antivírus com detecção heurística marcavam esses arquivos dentro de `%ProgramData%\SnakeOptimizer\app` e das pastas temporárias. Tudo continua no repositório: o `.cmd` segue baixável pelo link do README e os scripts de RMM seguem para colar no RMM.
